@@ -64,6 +64,14 @@ jobs:
           else
             echo "LCGridLayoutBeautify.m not present, skipping tweak build"
           fi
+  - name: Build LCGridLayout tweak
+  run: |
+  if [ -f LCGridLayout/LCGridLayout.m ]; then
+  xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=15.0 -fobjc-arc -dynamiclib -framework Foundation -framework UIKit -framework PhotosUI -framework LocalAuthentication -framework QuartzCore -Wl,-install_name,@rpath/LCGridLayout.dylib LCGridLayout/LCGridLayout.m -o LCGridLayout.dylib
+  ls -la LCGridLayout.dylib
+            else
+            echo "LCGridLayout.m not present, skipping tweak build"
+        fi
       - name: Archive
         env:
           scheme: ${{ steps.scheme.outputs.scheme }}
@@ -98,6 +106,12 @@ jobs:
           name: LCGridLayoutBeautify.dylib
           path: LCGridLayoutBeautify.dylib
           if-no-files-found: ignore
+  - name: Upload LCGridLayout
+  if: always()
+  uses: actions/upload-artifact@v4
+  with:
+  name: LCGridLayout.dylib
+  path: LCGridLayout.dylib
 
   release__nightly:
     name: Nightly Release
