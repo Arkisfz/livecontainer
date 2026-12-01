@@ -624,6 +624,14 @@ class AppInfoProvider {
         }
         
         if isHidden {
+            // This window was minimised and is being brought back, so
+            // it is no longer minimised: clear it from the list the
+            // keep-alive module checks for power saving.
+            if let bundleId = decoratedVC?.appSceneVC.bundleId {
+                var minimised = UserDefaults.lcShared().array(forKey: "LCMinimizedAppBundlePaths") as? [String] ?? []
+                minimised.removeAll { $0 == bundleId }
+                UserDefaults.lcShared().set(minimised, forKey: "LCMinimizedAppBundlePaths")
+            }
             view.layer.removeAllAnimations()
             view.isHidden = true
             view.transform = .identity

@@ -36,7 +36,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>3.8.14</string>
+	<string>3.8.88-ZISARK</string>
 	<key>CFBundleSignature</key>
 	<string>????</string>
 	<key>CFBundleURLTypes</key>
@@ -51,7 +51,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>3.8.14</string>
+	<string>3.8.88-ZISARK</string>
 	<key>GCSupportedGameControllers</key>
 	<array>
 		<dict>
@@ -73,7 +73,9 @@
 	<string>public.app-category.education</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
+		<string>sidekite</string>
 		<string>sidestore</string>
+		<string>sideinstaller</string>
 		<string>livecontainer</string>
 		<string>livecontainer2</string>
 		<string>livecontainer3</string>

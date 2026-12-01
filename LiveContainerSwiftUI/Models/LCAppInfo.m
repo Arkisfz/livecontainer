@@ -660,6 +660,22 @@
     [self save];
 }
 
+// Per-app background keep-alive (see TweakLoader/LCKeepAlive.m). Stored
+// in the app's LCAppInfo.plist, so it reaches the guest as
+// guestAppInfo[@"keepAlive"].
+- (bool)keepAlive {
+    if(_info[@"keepAlive"] != nil) {
+        return [_info[@"keepAlive"] boolValue];
+    } else {
+        return NO;
+    }
+}
+
+- (void)setKeepAlive:(bool)keepAlive {
+    _info[@"keepAlive"] = @(keepAlive);
+    [self save];
+}
+
 - (LCOrientationLock)orientationLock {
     return (LCOrientationLock) [((NSNumber*) _info[@"LCOrientationLock"]) intValue];
 }

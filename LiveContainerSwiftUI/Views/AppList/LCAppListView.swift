@@ -36,6 +36,27 @@ struct AppReplaceOption : Hashable {
     var appToReplace: LCAppModel?
 }
 
+// Which signing app the top-left button opens. SideKite is the default:
+// that is the signing app Zoe uses. The choice lives in Settings.
+enum SigningAppChoice: String, CaseIterable {
+    case sideKite = "sidekite"
+    case sideStore = "sidestore"
+
+    var displayName: String {
+        switch self {
+        case .sideKite: "lc.settings.signingAppSideKite".loc
+        case .sideStore: "lc.settings.signingAppSideStore".loc
+        }
+    }
+
+    var urlScheme: String {
+        switch self {
+        case .sideKite: "sidekite://"
+        case .sideStore: "sidestore://"
+        }
+    }
+}
+
 struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     @State var didAppear = false
     // ipa choosing stuff
@@ -83,6 +104,15 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     // Edge-swipe app switching (see handleEdgeSwipe below). Mirrored for
     // left-handed use by default; the toggle lives in Settings.
     @AppStorage("LCEdgeSwipeLeftHanded") private var leftHandedEdgeSwipe = true
+    @AppStorage("LCEdgeSwipeEnabled") private var edgeSwipeEnabled = true
+    @AppStorage("LCEdgeSwipeThreshold") private var edgeSwipeThreshold: Double = 60
+    // Signing app opened by the top-left button (SideKite by default).
+    @AppStorage("LCSigningApp", store: LCUtils.appGroupUserDefault) private var signingApp: SigningAppChoice = .sideKite
+    @AppStorage("LCAutoRefreshSources") private var autoRefreshSources = false
+    @State private var signingAppMissingAlert = false
+    @State private var signingAppMissingMessage = ""
+    // Auto-refresh of sources runs at most once per launch.
+    private static var didAutoRefreshSourcesThisLaunch = false
     @State private var edgeSwipeLockedUntil = Date.distantPast
     @State private var edgeSwipeLastAppBundlePath: String?
     
@@ -232,7 +262,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                                     Task{ await startInstallFromUrl() }
                                 })
                             } label: {
-                                Label("add", systemImage: "plus")
+                                Label("lc.common.add".loc, systemImage: "plus")
                             }
                             
                         } else {
@@ -241,21 +271,24 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                     }
                 }
                 ToolbarItem(placement: .topBarLeading) {
-                    if(UserDefaults.sideStoreExist()) {
-                        Button {
-                            LCUtils.openSideStore(delegate: self)
-                        } label: {
+                    // Signing app (SideKite by default, SideStore if chosen in
+                    // Settings). Always shown; if the app is not installed a
+                    // localised hint is shown instead of failing silently.
+                    Button {
+                        openSigningApp()
+                    } label: {
+                        if signingApp == .sideStore {
                             IconImageView(icon: BuiltInSideStoreAppInfo.shared.iconIsDarkIcon(darkModeIcon))
                                 .frame(width: UIFont.preferredFont(forTextStyle: .body).lineHeight, height: UIFont.preferredFont(forTextStyle: .body).lineHeight)
-
-                        }
-                    } else {
-                        Button("Help", systemImage: "questionmark") {
-                            helpPresent = true
+                        } else {
+                            Label("lc.settings.signingAppSideKite".loc, systemImage: "signature")
                         }
                     }
-                    
-
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("lc.appList.help".loc, systemImage: "questionmark") {
+                        helpPresent = true
+                    }
                 }
                 
                 ToolbarItem(placement: .topBarTrailing) {
@@ -266,7 +299,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                 
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Picker("Sort by", selection: $sharedAppSortManager.appSortType) {
+                        Picker("lc.appList.sortBy".loc, selection: $sharedAppSortManager.appSortType) {
                             ForEach(AppSortType.allCases, id: \.self) { sortType in
                                 Label(sortType.displayName, systemImage: sortType.systemImage)
                                     .tag(sortType)
@@ -287,7 +320,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                             }
                         }
                     } label: {
-                        Label("Sort by", systemImage: "line.3.horizontal.decrease.circle")
+                        Label("lc.appList.sortBy".loc, systemImage: "line.3.horizontal.decrease.circle")
                     }
                 }
             }
@@ -303,8 +336,20 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
         } message: {
             Text(errorInfo)
         }
-        .betterFileImporter(isPresented: $choosingIPA, types: [.ipa, .tipa], multiple: false, callback: { fileUrls in
-            Task { await startInstallApp(fileUrls[0]) }
+        .alert("lc.settings.signingApp".loc, isPresented: $signingAppMissingAlert) {
+            Button("lc.common.ok".loc, action: {})
+        } message: {
+            Text(signingAppMissingMessage)
+        }
+        .betterFileImporter(isPresented: $choosingIPA, types: [.ipa, .tipa], multiple: true, callback: { fileUrls in
+            Task {
+                // Batch install: install the picked IPAs one after another
+                // through the existing single-install flow (same progress
+                // bar, same replace prompt per app).
+                for fileUrl in fileUrls {
+                    await startInstallApp(fileUrl)
+                }
+            }
         }, onDismiss: {
             choosingIPA = false
         })
@@ -500,6 +545,45 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             app.delegate = self
         }
         didAppear = true
+        // Optional source auto-refresh (Settings switch, off by default):
+        // refresh the stored sources once per launch through the existing
+        // Sources-page logic. The throwaway view model keeps itself alive
+        // through the refresh Task and writes to the same on-disk cache
+        // the Sources page reads.
+        if autoRefreshSources && !Self.didAutoRefreshSourcesThisLaunch {
+            Self.didAutoRefreshSourcesThisLaunch = true
+            AltStoreSourcesViewModel().loadSourcesIfNeeded()
+        }
+    }
+
+    // MARK: - Signing app (top-left button)
+    //
+    // SideKite by default (that is the signing app Zoe uses); SideStore
+    // when chosen in Settings. The SideStore path keeps the original
+    // behaviour (launch the built-in SideStore app) and only falls back
+    // to the URL scheme when SideStore is not installed as a guest app.
+    private func openSigningApp() {
+        if signingApp == .sideStore {
+            if UserDefaults.sideStoreExist() {
+                LCUtils.openSideStore(delegate: self)
+                return
+            }
+            if let url = URL(string: SigningAppChoice.sideStore.urlScheme),
+               UIApplication.shared.canOpenURL(url) {
+                UIApplication.shared.open(url)
+                return
+            }
+            signingAppMissingMessage = "lc.appList.sideStoreNotFound".loc
+            signingAppMissingAlert = true
+            return
+        }
+        if let url = URL(string: SigningAppChoice.sideKite.urlScheme),
+           UIApplication.shared.canOpenURL(url) {
+            UIApplication.shared.open(url)
+        } else {
+            signingAppMissingMessage = "lc.appList.sideKiteNotFound".loc
+            signingAppMissingAlert = true
+        }
     }
 
     // MARK: - Edge-swipe app switching
@@ -540,11 +624,15 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     }
 
     private func handleEdgeSwipe(_ value: DragGesture.Value, width: CGFloat) {
+        guard edgeSwipeEnabled else { return }
         guard Date.now >= edgeSwipeLockedUntil else { return }
         let startX = value.startLocation.x
         let translation = value.translation
         // Predominantly horizontal, and far enough to be a deliberate swipe.
-        guard abs(translation.width) > 60,
+        // The distance is the sensitivity setting from Settings (default
+        // 60 pt, adjustable 40–100 pt); the 0.35 s lockout and the
+        // left-handed mirror below are unchanged.
+        guard abs(translation.width) > edgeSwipeThreshold,
               abs(translation.width) > abs(translation.height) * 1.5 else { return }
         let fromLeftEdge = startX <= 20
         let fromRightEdge = startX >= width - 20

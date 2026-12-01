@@ -147,11 +147,19 @@ final class LCAppBannerViewController: UIViewController, UIContextMenuInteractio
                     self?.refreshView()
                 }
             }
-            menuChildren.append(UIMenu(title: "Containers", options: .displayInline, children: containerActions))
+            menuChildren.append(UIMenu(title: "lc.appBanner.containers".loc, options: .displayInline, children: containerActions))
         }
 
         // 2. Main Section
         var sectionChildren: [UIMenuElement] = []
+        // Pin / unpin: pinned apps move to the front of the app list.
+        let sortManager = LCAppSortManager.shared
+        sectionChildren.append(UIAction(
+            title: sortManager.isPinned(model) ? "lc.appBanner.unpin".loc : "lc.appBanner.pin".loc,
+            image: UIImage(systemName: sortManager.isPinned(model) ? "pin.slash" : "pin.fill")
+        ) { _ in
+            sortManager.togglePin(model)
+        })
         if !model.uiIsShared, model.uiSelectedContainer != nil {
             sectionChildren.append(UIAction(
                 title: "lc.appBanner.openDataFolder".loc,

@@ -6,6 +6,7 @@
 #import "PiPManager.h"
 #import "VirtualWindowsHostView.h"
 #import "../../LiveContainer/Localization.h"
+#import "LCSharedUtils.h"
 #import "utils.h"
 
 @interface DecoratedAppSceneViewController()
@@ -258,6 +259,20 @@
         self.view.hidden = YES;
         self.view.transform = CGAffineTransformIdentity;
         [self.view.superview sendSubviewToBack:self.view];
+        // Record that this guest was minimised, so its keep-alive
+        // module can skip it while "save power when minimised" is on
+        // in Settings. The entry is cleared when the window is
+        // brought back (see MultitaskDockView.animateViewAppearance).
+        NSString *minimisedBundleId = self.appSceneVC.bundleId;
+        if (minimisedBundleId.length > 0) {
+            NSUserDefaults *sharedDefaults = [[NSUserDefaults alloc] initWithSuiteName:[LCSharedUtils appGroupID]];
+            NSMutableArray *minimised = [[sharedDefaults arrayForKey:@"LCMinimizedAppBundlePaths"] mutableCopy];
+            if (!minimised) minimised = [NSMutableArray array];
+            if (![minimised containsObject:minimisedBundleId]) {
+                [minimised addObject:minimisedBundleId];
+                [sharedDefaults setObject:minimised forKey:@"LCMinimizedAppBundlePaths"];
+            }
+        }
     }];
 }
 

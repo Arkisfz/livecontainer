@@ -56,6 +56,27 @@ struct LCSettingsView: View {
     // Edge-swipe app switching (see LCAppListView): on by default, and
     // mirrored for left-handed use. Up/down gestures are unaffected.
     @AppStorage("LCEdgeSwipeLeftHanded") var leftHandedEdgeSwipe = true
+    @AppStorage("LCEdgeSwipeEnabled") var edgeSwipeEnabled = true
+    // Horizontal swipe distance that counts as a switch (40–100 pt).
+    @AppStorage("LCEdgeSwipeThreshold") var edgeSwipeThreshold: Double = 60
+    // Background keep-alive for guest apps (off by default; per-app
+    // switch lives in each app's own settings page).
+    @AppStorage("LCKeepAliveEnabled", store: LCUtils.appGroupUserDefault) var keepAliveEnabled = false
+    // Keychain bridge: guest apps share LiveContainer's keychain group.
+    // Upstream already bridges unconditionally, so this defaults to on
+    // to preserve existing behaviour; turning it off may make guest
+    // apps lose saved logins.
+    @AppStorage("LCKeychainBridgeEnabled", store: LCUtils.appGroupUserDefault) var keychainBridgeEnabled = true
+    // Guest-app notification forwarding (TweakLoader Notification hook).
+    @AppStorage("LCForwardGuestNotifications", store: LCUtils.appGroupUserDefault) var forwardGuestNotifications = true
+    // Minimised apps are not kept alive while this is on.
+    @AppStorage("LCMinimizePowerSaving", store: LCUtils.appGroupUserDefault) var minimizePowerSaving = false
+    @AppStorage("LCAutoRefreshSources") var autoRefreshSources = false
+    // Signing app opened by the top-left button (SideKite by default).
+    @AppStorage("LCSigningApp", store: LCUtils.appGroupUserDefault) var signingApp: SigningAppChoice = .sideKite
+
+    @State private var notificationAuthStatus = ""
+    @StateObject private var settingsRestoreFileAlert = AlertHelper<URL>()
     
     @AppStorage("LCSideJITServerAddress", store: LCUtils.appGroupUserDefault) var sideJITServerAddress : String = ""
     @AppStorage("LCDeviceUDID", store: LCUtils.appGroupUserDefault) var deviceUDID: String = ""
@@ -191,8 +212,105 @@ struct LCSettingsView: View {
                     Toggle(isOn: $leftHandedEdgeSwipe) {
                         Text("lc.settings.leftHandedGestures".loc)
                     }
+                    Toggle(isOn: $edgeSwipeEnabled) {
+                        Text("lc.settings.edgeSwipe".loc)
+                    }
+                    if edgeSwipeEnabled {
+                        VStack(alignment: .leading) {
+                            HStack {
+                                Text("lc.settings.edgeSwipeSensitivity".loc)
+                                Spacer()
+                                Text("lc.settings.edgeSwipeSensitivityValue %lld".localizeWithFormat(Int(edgeSwipeThreshold)))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Slider(value: $edgeSwipeThreshold, in: 40...100, step: 5) {
+                                Text("lc.settings.edgeSwipeSensitivity".loc)
+                            }
+                        }
+                    }
+                } header: {
+                    Text("lc.settings.gestures".loc)
                 } footer: {
-                    Text("lc.settings.leftHandedGesturesDesc".loc)
+                    VStack(alignment: .leading) {
+                        Text("lc.settings.leftHandedGesturesDesc".loc)
+                        Text("lc.settings.edgeSwipeDesc".loc)
+                    }
+                }
+
+                Section {
+                    Picker(selection: $signingApp) {
+                        ForEach(SigningAppChoice.allCases, id: \.self) { choice in
+                            Text(choice.displayName).tag(choice)
+                        }
+                    } label: {
+                        Text("lc.settings.signingApp".loc)
+                    }
+                }
+
+                Section {
+                    Toggle(isOn: $keepAliveEnabled) {
+                        Text("lc.settings.keepAlive".loc)
+                    }
+                } footer: {
+                    Text("lc.settings.keepAliveDesc".loc)
+                }
+
+                Section {
+                    Toggle(isOn: $keychainBridgeEnabled) {
+                        Text("lc.settings.keychainBridge".loc)
+                    }
+                } footer: {
+                    Text("lc.settings.keychainBridgeDesc".loc)
+                }
+
+                Section {
+                    HStack {
+                        Text("lc.settings.notifications".loc)
+                        Spacer()
+                        Text(notificationAuthStatus)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button {
+                        requestNotificationPermission()
+                    } label: {
+                        Text("lc.settings.requestNotificationPermission".loc)
+                    }
+                    Toggle(isOn: $forwardGuestNotifications) {
+                        Text("lc.settings.forwardGuestNotifications".loc)
+                    }
+                } footer: {
+                    Text("lc.settings.forwardGuestNotificationsDesc".loc)
+                }
+
+                Section {
+                    Toggle(isOn: $minimizePowerSaving) {
+                        Text("lc.settings.minimizePowerSaving".loc)
+                    }
+                } footer: {
+                    Text("lc.settings.minimizePowerSavingDesc".loc)
+                }
+
+                Section {
+                    Toggle(isOn: $autoRefreshSources) {
+                        Text("lc.settings.autoRefreshSources".loc)
+                    }
+                } footer: {
+                    Text("lc.settings.autoRefreshSourcesDesc".loc)
+                }
+
+                Section {
+                    Button {
+                        backupSettings()
+                    } label: {
+                        Text("lc.settings.backupSettings".loc)
+                    }
+                    Button {
+                        Task { await restoreSettings() }
+                    } label: {
+                        Text("lc.settings.restoreSettings".loc)
+                    }
+                } footer: {
+                    Text("lc.settings.backupSettingsDesc".loc)
                 }
                 
                 Section {
@@ -361,53 +479,53 @@ struct LCSettingsView: View {
                             Text("lc.settings.injectLCItself".loc)
                         }
                         Toggle(isOn: $ignoreJITOnLaunch) {
-                            Text("Ignore JIT on Launching App")
+                            Text("lc.settings.dev.ignoreJITOnLaunch".loc)
                         }
                         Toggle(isOn: $keepSelectedWhenQuit) {
-                            Text("Keep Selected App when Quit")
+                            Text("lc.settings.dev.keepSelectedWhenQuit".loc)
                         }
                         Toggle(isOn: $waitForDebugger) {
-                            Text("Wait For Debugger")
+                            Text("lc.settings.dev.waitForDebugger".loc)
                         }
                         Toggle(isOn: $sharePrivateDataWithLiveProcess) {
-                            Text("Allow Private Data access from LiveProcess")
+                            Text("lc.settings.dev.allowPrivateDataFromLiveProcess".loc)
                         }
                         Toggle(isOn: $disableLiveProcessWatchdog) {
-                            Text("Disable LiveProcess watchdog termination")
+                            Text("lc.settings.dev.disableLiveProcessWatchdog".loc)
                         }
                         Button {
                             export()
                         } label: {
-                            Text("Export Cert")
+                            Text("lc.settings.dev.exportCert".loc)
                         }
                         Button {
                             exportDyld()
                         } label: {
-                            Text("Export Dyld")
+                            Text("lc.settings.dev.exportDyld".loc)
                         }
                         Button {
                             Task { await nukeSideStore() }
                         } label: {
-                            Text("Nuke SideStore")
+                            Text("lc.settings.dev.nukeSideStore".loc)
                         }
                         Button {
                             exportMainBundle()
                         } label: {
-                            Text("Export Main Bundle")
+                            Text("lc.settings.dev.exportMainBundle".loc)
                         }
                         Button {
                             resetSymbolOffsets()
                         } label: {
-                            Text("Reset Symbol Offsets")
+                            Text("lc.settings.dev.resetSymbolOffsets".loc)
                         }
                         Button {
                             presentFLEXOverlay()
                         } label: {
-                            Text("Show FLEX Overlay")
+                            Text("lc.settings.dev.showFlexOverlay".loc)
                         }
                         .disabled(NSClassFromString("FLEXManager") == nil)
                     } header: {
-                        Text("Developer Settings")
+                        Text("lc.settings.dev.header".loc)
                     } footer: {
                         Text("lc.settings.injectLCItselfDesc".loc)
                     }
@@ -465,6 +583,11 @@ struct LCSettingsView: View {
             }, onDismiss: {
                 certificateImportFileAlert.close(result: nil)
             })
+            .betterFileImporter(isPresented: $settingsRestoreFileAlert.show, types: [.json], multiple: false, callback: { fileUrls in
+                settingsRestoreFileAlert.close(result: fileUrls[0])
+            }, onDismiss: {
+                settingsRestoreFileAlert.close(result: nil)
+            })
             .textFieldAlert(
                 isPresented: $certificateImportPasswordAlert.show,
                 title: "lc.settings.importCertificateInputPassword".loc,
@@ -481,6 +604,7 @@ struct LCSettingsView: View {
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear() {
+            refreshNotificationStatus()
             refreshEnabledTweakCount()
             if !isViewAppeared {
                 guard sharedModel.selectedTab == .settings, let link = sharedModel.deepLink else { return }
@@ -522,6 +646,62 @@ struct LCSettingsView: View {
             notificationCenter.setBadgeCount(0)
         } else {
             UIApplication.shared.applicationIconBadgeNumber = 0
+        }
+    }
+
+    func refreshNotificationStatus() {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let key: String
+            switch settings.authorizationStatus {
+            case .authorized, .provisional, .ephemeral:
+                key = "lc.settings.notificationStatusAuthorized"
+            case .denied:
+                key = "lc.settings.notificationStatusDenied"
+            default:
+                key = "lc.settings.notificationStatusNotDetermined"
+            }
+            DispatchQueue.main.async {
+                notificationAuthStatus = key.loc
+            }
+        }
+    }
+
+    func requestNotificationPermission() {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in
+            refreshNotificationStatus()
+        }
+    }
+
+    // Settings backup / restore (see LCSettingsBackup): only the v2
+    // settings keys are exported, never certificates, keychain contents
+    // or app data. The file lands in Documents, so it shows up in the
+    // Files app (file sharing is enabled for this app).
+    func backupSettings() {
+        guard let url = LCSettingsBackup.writeBackup() else {
+            errorInfo = "lc.settings.restoreFailed".loc
+            errorShow = true
+            return
+        }
+        successInfo = "lc.settings.backupSaved %@".localizeWithFormat(url.lastPathComponent)
+        successShow = true
+    }
+
+    func restoreSettings() async {
+        guard let url = await settingsRestoreFileAlert.open() else {
+            return
+        }
+        do {
+            let applied = try LCSettingsBackup.applyBackup(from: url)
+            if applied > 0 {
+                successInfo = "lc.settings.restoreDone".loc
+                successShow = true
+            } else {
+                errorInfo = "lc.settings.restoreFailed".loc
+                errorShow = true
+            }
+        } catch {
+            errorInfo = "lc.settings.restoreFailed".loc
+            errorShow = true
         }
     }
 

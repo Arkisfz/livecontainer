@@ -596,7 +596,17 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
         NSExtensionGuestHooksInit(appBundle.bundleURL, [NSURL fileURLWithPath:newHomePath isDirectory:YES]);
     }
     if(!isSideStore) {
-        SecItemGuestHooksInit();
+        // Keychain bridge (Settings switch, on by default): guest apps
+        // share LiveContainer's keychain group, so saved logins survive
+        // reinstalls. Upstream already bridges unconditionally, so the
+        // switch defaults to on to preserve that behaviour; turning it
+        // off skips the SecItem hooks and may make guest apps lose
+        // saved logins. The hooks themselves live in Tweaks/SecItem.m.
+        NSUserDefaults *keychainBridgeDefaults = [[NSUserDefaults alloc] initWithSuiteName:[LCSharedUtils appGroupID]];
+        if ([keychainBridgeDefaults objectForKey:@"LCKeychainBridgeEnabled"] == nil ||
+            [keychainBridgeDefaults boolForKey:@"LCKeychainBridgeEnabled"]) {
+            SecItemGuestHooksInit();
+        }
         NSFMGuestHooksInit();
         initDead10ccFix();
     }

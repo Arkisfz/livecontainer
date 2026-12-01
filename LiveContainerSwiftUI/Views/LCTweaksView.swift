@@ -173,7 +173,7 @@ struct LCTweakFolderView : View {
                             Label("lc.tweakView.newFolder".loc, systemImage: "folder.badge.plus")
                         }
                     } label: {
-                        Label("add", systemImage: "plus")
+                        Label("lc.common.add".loc, systemImage: "plus")
                     }
                 } else {
                     ProgressView().progressViewStyle(.circular)

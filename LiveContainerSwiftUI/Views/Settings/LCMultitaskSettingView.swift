@@ -85,6 +85,11 @@ struct LCMultitaskSettingView: View {
                     Text("lc.settings.hideCollapsedDock".loc)
                 }
             }
+
+            Section {
+                Text("lc.settings.multitaskMinimizePowerSavingNote".loc)
+                    .foregroundStyle(.secondary)
+            }
         }
         .navigationTitle("lc.appBanner.multitask".loc)
         .navigationBarTitleDisplayMode(.inline)

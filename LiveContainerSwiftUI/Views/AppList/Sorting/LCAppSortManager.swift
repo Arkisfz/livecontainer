@@ -78,11 +78,43 @@ class LCAppSortManager: ObservableObject {
     
     @Published var sortedApps : [LCAppModel] = []
     @Published var sortedHiddenApps : [LCAppModel] = []
+
+    // Pinned apps, stored as unique identifiers ("bundleId:relativePath",
+    // see getUniqueIdentifier). Pinned apps are moved to the front of the
+    // list, keeping the current sort order inside each group.
+    @Published var pinnedAppIds: [String] {
+        didSet {
+            LCUtils.appGroupUserDefault.set(pinnedAppIds, forKey: "LCPinnedApps")
+            refreshSortedApps()
+        }
+    }
+
+    func isPinned(_ app: LCAppModel) -> Bool {
+        guard let id = getUniqueIdentifier(for: app) else { return false }
+        return pinnedAppIds.contains(id)
+    }
+
+    func togglePin(_ app: LCAppModel) {
+        guard let id = getUniqueIdentifier(for: app) else { return }
+        if let index = pinnedAppIds.firstIndex(of: id) {
+            pinnedAppIds.remove(at: index)
+        } else {
+            pinnedAppIds.append(id)
+        }
+    }
+
+    private func refreshSortedApps() {
+        self.sortedApps = self.getSortedApps(DataManager.shared.model.apps, sortType: self.appSortType, customSortOrder: self.customSortOrder)
+        if DataManager.shared.model.isHiddenAppUnlocked {
+            self.sortedHiddenApps = self.getSortedApps(DataManager.shared.model.hiddenApps, sortType: self.appSortType, customSortOrder: self.customSortOrder)
+        }
+    }
     
     private var cancellables = Set<AnyCancellable>()
     // MARK: - Initialization
     
     init() {
+        self.pinnedAppIds = LCUtils.appGroupUserDefault.array(forKey: "LCPinnedApps") as? [String] ?? []
         self.customSortOrder = LCUtils.appGroupUserDefault.array(forKey: "LCCustomSortOrder") as? [String] ?? []
         
         DataManager.shared.model.$apps
@@ -135,15 +167,16 @@ class LCAppSortManager: ObservableObject {
     }
     
     func getSortedApps(_ appList: [LCAppModel], sortType: AppSortType, customSortOrder: [String]) -> [LCAppModel] {
+        let base: [LCAppModel]
         switch sortType {
         case .defaultOrder:
-            return appList
+            base = appList
         case .alphabetical:
-            return appList.sorted { $0.appInfo.displayName().localizedStandardCompare($1.appInfo.displayName()) == .orderedAscending }
-            
+            base = appList.sorted { $0.appInfo.displayName().localizedStandardCompare($1.appInfo.displayName()) == .orderedAscending }
+
         case .reverseAlphabetical:
-            return appList.sorted { $0.appInfo.displayName().localizedStandardCompare($1.appInfo.displayName()) == .orderedDescending }
-            
+            base = appList.sorted { $0.appInfo.displayName().localizedStandardCompare($1.appInfo.displayName()) == .orderedDescending }
+
         case .lastLaunched:
             let appsWithLaunchDate = appList.compactMap { app -> (LCAppModel, Date)? in
                 guard let launchDate = app.appInfo.lastLaunched else { return nil }
@@ -155,9 +188,9 @@ class LCAppSortManager: ObservableObject {
             let appsWithoutLaunchDate = appList.filter { app in
                 return app.appInfo.lastLaunched == nil
             }
-            
-            return appsWithLaunchDate + appsWithoutLaunchDate
-            
+
+            base = appsWithLaunchDate + appsWithoutLaunchDate
+
         case .installationDate:
             let appsWithinstallationDate = appList.compactMap { app -> (LCAppModel, Date)? in
                 guard let installationDate = app.appInfo.installationDate else { return nil }
@@ -169,11 +202,16 @@ class LCAppSortManager: ObservableObject {
             let appsWithoutInstallationDate = appList.filter { app in
                 return app.appInfo.installationDate == nil
             }
-            
-            return appsWithinstallationDate + appsWithoutInstallationDate
+
+            base = appsWithinstallationDate + appsWithoutInstallationDate
         case .custom:
-            return sortByCustomOrder(appList, customSortOrder: customSortOrder)
+            base = sortByCustomOrder(appList, customSortOrder: customSortOrder)
         }
+        // Pinned apps move to the front, keeping the chosen sort order
+        // inside the pinned group and inside the rest.
+        let pinned = base.filter { isPinned($0) }
+        guard !pinned.isEmpty else { return base }
+        return pinned + base.filter { !isPinned($0) }
     }
     
     private func sortByCustomOrder(_ appList: [LCAppModel], customSortOrder: [String]) -> [LCAppModel] {

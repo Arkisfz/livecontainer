@@ -171,7 +171,7 @@ struct LCAppSettingsView: View {
                             }
                             .buttonStyle(BorderlessButtonStyle())
                         } else {
-                            Text("No file selected")
+                            Text("lc.appSettings.noFileSelected".loc)
                                 .foregroundColor(.gray)
                         }
                         Button(action: {
@@ -308,6 +308,9 @@ struct LCAppSettingsView: View {
                 Toggle(isOn: $model.uiFixLocalNotification) {
                     Text("lc.appSettings.fixLocalNotification".loc)
                 }
+                Toggle(isOn: $model.uiKeepAlive) {
+                    Text("lc.appSettings.keepAlive".loc)
+                }
                 if #available(iOS 26.0, *) {
                     Toggle(isOn: $model.uiFixBackgroundTaskIdentifiers) {
                         Text("lc.appSettings.fixBackgroundTaskIdentifiers".loc)
@@ -403,7 +406,7 @@ struct LCAppSettingsView: View {
                         .foregroundStyle(.gray)
                 }
             } header: {
-                Text("lc.common.statistics")
+                Text("lc.common.statistics".loc)
             }
 
         }
