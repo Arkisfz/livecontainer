@@ -61,12 +61,12 @@ enum LCAppBackup {
     static func backupApps(_ apps: [LCAppModel]) -> (backedUp: Int, failed: [String]) {
         let fm = FileManager.default
         guard let root = backupRootURL() else {
-            return (0, apps.map { $0.appInfo.displayName() })
+            return (0, apps.map { $0.appInfo.displayName() ?? $0.appInfo.bundleIdentifier() ?? "unknown" })
         }
         do {
             try fm.createDirectory(at: root, withIntermediateDirectories: true)
         } catch {
-            return (0, apps.map { $0.appInfo.displayName() })
+            return (0, apps.map { $0.appInfo.displayName() ?? $0.appInfo.bundleIdentifier() ?? "unknown" })
         }
 
         let stamp = backupFolderDateFormatter.string(from: Date())
@@ -75,7 +75,10 @@ enum LCAppBackup {
 
         for app in apps {
             let bundleID = app.appInfo.bundleIdentifier() ?? "unknown"
-            let displayName = app.appInfo.displayName()
+            // displayName() is unaudited ObjC (NSString*), so Swift sees
+            // String? — unwrap here once so the Manifest init and the
+            // failed-names list below (both need plain String) compile.
+            let displayName = app.appInfo.displayName() ?? bundleID
             let folderName = "\(stamp)-\(sanitized(bundleID))"
             let destDir = root.appendingPathComponent(folderName)
 
