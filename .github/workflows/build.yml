@@ -67,7 +67,7 @@ jobs:
       - name: Build LCGridLayout tweak
         run: |
           if [ -f LCGridLayout/LCGridLayout.m ]; then
-            xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=15.0 -fobjc-arc -dynamiclib -framework Foundation -framework UIKit -framework PhotosUI -framework LocalAuthentication -framework QuartzCore -Wl,-install_name,@rpath/LCGridLayout.dylib LCGridLayout/LCGridLayout.m -o LCGridLayout.dylib
+            xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=15.0 -fobjc-arc -dynamiclib -framework Foundation -framework UIKit -framework PhotosUI -framework LocalAuthentication -framework QuartzCore -framework CoreGraphics -Wl,-install_name,@rpath/LCGridLayout.dylib LCGridLayout/LCGridLayout.m -o LCGridLayout.dylib
             ls -la LCGridLayout.dylib
           else
             echo "LCGridLayout.m not present, skipping tweak build"
