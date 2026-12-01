@@ -768,7 +768,9 @@ class AppInfoProvider {
     /// the auto-close time in Settings. Picture-in-Picture windows
     /// are never recorded as minimised, so they never reach here.
     func shouldAutoCloseMinimizedWindow(bundleId: String) -> Bool {
-        let defaults = UserDefaults.lcShared()
+        // lcShared() is UserDefaults(suiteName:) which returns UserDefaults?,
+        // so it must be unwrapped before calling bool/double on it.
+        guard let defaults = UserDefaults.lcShared() else { return false }
         guard defaults.bool(forKey: "LCMinAutoCloseEnabled") else { return false }
         let minutes = defaults.double(forKey: "LCMinAutoCloseMinutes")
         let limit = (minutes > 0 ? minutes : 30) * 60
@@ -782,7 +784,9 @@ class AppInfoProvider {
     /// init(), and the restore path checks the same condition before
     /// bringing a window back.
     @objc public func closeExpiredMinimizedWindows() {
-        let defaults = UserDefaults.lcShared()
+        // lcShared() is UserDefaults(suiteName:) which returns UserDefaults?,
+        // so it must be unwrapped before calling bool/dictionary/array/set on it.
+        guard let defaults = UserDefaults.lcShared() else { return }
         guard defaults.bool(forKey: "LCMinAutoCloseEnabled") else { return }
         guard let stamps = defaults.dictionary(forKey: "LCMinimizedAtTimestamps"),
               !stamps.isEmpty else { return }
