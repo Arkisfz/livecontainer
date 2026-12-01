@@ -27,12 +27,18 @@ enum LCSettingsBackup {
         "LCKeychainBridgeEnabled",
         "LCForwardGuestNotifications",
         "LCMinimizePowerSaving",
+        "LCPanelGestureApp",
+        "LCPanelGestureSources",
     ]
     private static let doubleKeysStandard: [String] = [
         "LCEdgeSwipeThreshold",
     ]
+    private static let stringKeysStandard: [String] = [
+        "LCEdgeSwipeVerticalZone",
+    ]
     private static let stringKeysAppGroup: [String] = [
         "LCSigningApp",
+        "LCPanelGestureAppSensitivity",
     ]
     private static let stringArrayKeysAppGroup: [String] = [
         "LCPinnedApps",
@@ -55,6 +61,11 @@ enum LCSettingsBackup {
         for key in doubleKeysStandard {
             if UserDefaults.standard.object(forKey: key) != nil {
                 out[key] = UserDefaults.standard.double(forKey: key)
+            }
+        }
+        for key in stringKeysStandard {
+            if let value = UserDefaults.standard.string(forKey: key) {
+                out[key] = value
             }
         }
         for key in stringKeysAppGroup {
@@ -114,6 +125,12 @@ enum LCSettingsBackup {
         }
         for key in doubleKeysStandard {
             if let value = json[key] as? Double {
+                UserDefaults.standard.set(value, forKey: key)
+                applied += 1
+            }
+        }
+        for key in stringKeysStandard {
+            if let value = json[key] as? String {
                 UserDefaults.standard.set(value, forKey: key)
                 applied += 1
             }

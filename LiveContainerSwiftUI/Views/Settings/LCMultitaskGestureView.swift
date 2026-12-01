@@ -35,6 +35,10 @@ struct LCMultitaskGestureView: View {
     @AppStorage("LCEdgeSwipeEnabled") var switchAppEnabled = true
     @AppStorage("LCEdgeSwipeThreshold") var switchAppThreshold: Double = 80
 
+    // Vertical trigger band for ALL edge gestures (shared setting;
+    // the 20 pt edge-origin zone itself is fixed, not a setting).
+    @AppStorage("LCEdgeSwipeVerticalZone") var triggerZone = "middle"
+
     // App Panel / Sources Panel / Hide Dock: settings only for now.
     @AppStorage("LCPanelGestureApp", store: LCUtils.appGroupUserDefault) var appPanelEnabled = true
     @AppStorage("LCPanelGestureAppSensitivity", store: LCUtils.appGroupUserDefault) var appPanelSensitivity = "medium"
@@ -74,12 +78,29 @@ struct LCMultitaskGestureView: View {
         )
     }
 
+    // Vertical trigger band <-> stored value ("full" / "middle" /
+    // "lower"; anything else normalises to "middle").
+    private static func zoneLevel(for value: String) -> String {
+        switch value {
+        case "full", "lower": return value
+        default: return "middle"
+        }
+    }
+
+    private var triggerZoneLevel: Binding<String> {
+        Binding(
+            get: { Self.zoneLevel(for: triggerZone) },
+            set: { triggerZone = Self.zoneLevel(for: $0) }
+        )
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
                 SettingsSearchField(text: $searchText)
 
                 directionSection
+                triggerZoneSection
                 appPanelSection
                 sourcesPanelSection
                 switchAppSection
@@ -112,6 +133,34 @@ struct LCMultitaskGestureView: View {
             }
             .padding(.top, 18)
             SettingsSectionFooter(text: "lc.settings.leftHandedGesturesDesc".loc)
+        }
+    }
+
+    @ViewBuilder
+    private var triggerZoneSection: some View {
+        if matchesAny(["lc.gesture.triggerZone".loc,
+                       "lc.gesture.triggerZoneFull".loc,
+                       "lc.gesture.triggerZoneMiddle".loc,
+                       "lc.gesture.triggerZoneLower".loc]) {
+            SettingsSectionHeader(text: "lc.gesture.triggerZone".loc)
+            SettingsCard {
+                HStack(spacing: 12) {
+                    SettingsIcon(systemName: "arrow.left.to.line", color: .gray)
+                    Text("lc.gesture.triggerZone".loc)
+                    Spacer()
+                    Picker(selection: triggerZoneLevel) {
+                        Text("lc.gesture.triggerZoneFull".loc).tag("full")
+                        Text("lc.gesture.triggerZoneMiddle".loc).tag("middle")
+                        Text("lc.gesture.triggerZoneLower".loc).tag("lower")
+                    } label: {
+                        EmptyView()
+                    }
+                    .pickerStyle(.menu)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+            }
+            SettingsSectionFooter(text: "lc.gesture.triggerZoneDesc".loc)
         }
     }
 

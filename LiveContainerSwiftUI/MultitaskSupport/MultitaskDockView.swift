@@ -287,6 +287,10 @@ class AppInfoProvider {
     override init() {
         super.init()
         keyWindow!.rootViewController!.view.subviews.first!.addSubview(self.windowHostingView)
+        // Central edge-gesture manager (switch app / panels): same timing
+        // as the Dock itself, so its recognizer is on the key window from
+        // the moment multitasking exists.
+        LCEdgeGestureManager.shared.installIfNeeded()
         setupDockView()
         NotificationCenter.default.addObserver(
             self,
@@ -849,37 +853,25 @@ class AppInfoProvider {
         }
     }
     
-    // Add edge gesture recognition areas when dock is hidden
+    // Edge-gesture recognizers this manager created itself. The central
+    // LCEdgeGestureManager owns ALL edge gestures now (switch app,
+    // panels, Dock slide-back); this manager only ever removes the
+    // recognizers in this array, and never touches recognizers owned
+    // by anyone else.
+    private var ownEdgeRecognizers: [UIGestureRecognizer] = []
+
+    // Remove this manager's own edge recognizers from the key window
+    // (e.g. when the Dock is shown again). No recognizers are installed
+    // here any more: edge gestures live in LCEdgeGestureManager, which
+    // also handles the Dock slide-back as a fallback.
     private func setupEdgeGestureRecognizers() {
         guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
               let keyWindow = windowScene.windows.first else { return }
-        
-        keyWindow.gestureRecognizers?.removeAll { gesture in
-            return gesture is UITapGestureRecognizer || gesture is UIScreenEdgePanGestureRecognizer
+
+        for recognizer in ownEdgeRecognizers {
+            keyWindow.removeGestureRecognizer(recognizer)
         }
-        
-        if isDockHidden {
-            let leftEdgeGesture = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handleEdgeSwipe(_:)))
-            leftEdgeGesture.edges = .left
-            keyWindow.addGestureRecognizer(leftEdgeGesture)
-            
-            let rightEdgeGesture = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handleEdgeSwipe(_:)))
-            rightEdgeGesture.edges = .right
-            keyWindow.addGestureRecognizer(rightEdgeGesture)
-        }
-    }
-    
-    @objc private func handleEdgeSwipe(_ gesture: UIScreenEdgePanGestureRecognizer) {
-        guard isDockHidden, gesture.state == .began || gesture.state == .changed else {
-            return
-        }
-        
-        let translation = gesture.translation(in: gesture.view)
-        let swipeDistance = abs(translation.x)
-        
-        if swipeDistance > Constants.edgeSwipeThreshold {
-            showDockFromHidden()
-        }
+        ownEdgeRecognizers.removeAll()
     }
     
     // MARK: - Multitask Mode Check
