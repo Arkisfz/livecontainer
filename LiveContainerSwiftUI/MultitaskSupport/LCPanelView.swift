@@ -60,13 +60,19 @@ final class LCPanelManager: ObservableObject {
         }
     }
 
-    private var hostingController: UIHostingController<LCPanelRootView>?
+    // Type-erased like MultitaskDockManager.hostingController
+    // (MultitaskDockView.swift:157): LCPanelRootView is iOS 16+ only,
+    // so the concrete view type must not leak into this declaration.
+    private var hostingController: UIHostingController<AnyView>?
 
     @discardableResult
     private func ensureHostingController() -> Bool {
+        // LCPanelRootView is iOS 16+ only (it observes
+        // MultitaskDockManager): on iOS 15 the panel simply never opens.
+        guard #available(iOS 16.0, *) else { return false }
         if hostingController != nil { return true }
         guard let keyWindow = Self.keyWindow else { return false }
-        let controller = UIHostingController(rootView: LCPanelRootView())
+        let controller = UIHostingController(rootView: AnyView(LCPanelRootView()))
         controller.view.backgroundColor = .clear
         controller.view.frame = keyWindow.bounds
         controller.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -83,6 +89,10 @@ final class LCPanelManager: ObservableObject {
     }
 }
 
+/// iOS 16+ only: the panel observes MultitaskDockManager (running
+/// windows strip), which is @available(iOS 16.0, *). Mirrors
+/// MultitaskDockSwiftView in MultitaskDockView.swift.
+@available(iOS 16.0, *)
 struct LCPanelRootView: View {
     @ObservedObject private var manager = LCPanelManager.shared
     @ObservedObject private var dockManager = MultitaskDockManager.shared

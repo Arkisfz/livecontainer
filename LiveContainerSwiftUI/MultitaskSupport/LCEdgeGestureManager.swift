@@ -281,6 +281,9 @@ import UIKit
     /// swipe from either edge (travel past the Dock's 30 pt threshold)
     /// reveals it. Only runs when no switch gesture matched.
     private func revealHiddenDockIfNeeded(start: CGPoint, dx: CGFloat) {
+        // MultitaskDockManager is iOS 16+ only (deployment target is
+        // iOS 15): on iOS 15 the Dock slide-back simply does not happen.
+        guard #available(iOS 16.0, *) else { return }
         let dock = MultitaskDockManager.shared
         guard dock.isDockHidden else { return }
         guard let window = installedWindow else { return }
@@ -341,6 +344,9 @@ import UIKit
     /// UUID of the frontmost visible window, or nil when the app list
     /// is showing (no window frontmost).
     private func currentWindowUUID() -> String? {
+        // MultitaskDockManager is iOS 16+ only; on iOS 15 there is no
+        // frontmost window to report.
+        guard #available(iOS 16.0, *) else { return nil }
         let dock = MultitaskDockManager.shared
         for view in dock.windowHostingView.subviews.reversed() where !view.isHidden {
             if let uuid = dock.apps.first(where: { $0.view === view })?.appUUID {
@@ -351,6 +357,9 @@ import UIKit
     }
 
     private func switchWindow(next: Bool) {
+        // MultitaskDockManager is iOS 16+ only; on iOS 15 there are no
+        // multitask windows to switch between.
+        guard #available(iOS 16.0, *) else { return }
         // One swipe = one switch (0.35 s lock). The lock lives here so
         // it only gates switching, never the Dock slide-back fallback.
         guard Date() >= lockedUntil else { return }
