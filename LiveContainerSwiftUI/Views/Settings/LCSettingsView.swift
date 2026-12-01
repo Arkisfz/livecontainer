@@ -449,6 +449,12 @@ struct LCSettingsView: View {
                                         EmptyView()
                                     }
                                     .pickerStyle(.menu)
+                                    // The value (e.g. "SideJITServer/
+                                    // JITStreamer 2.0") is too long for
+                                    // one row: keep it on a single line
+                                    // with an ellipsis instead of wrapping.
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
                                 }
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 7)
@@ -467,15 +473,22 @@ struct LCSettingsView: View {
                                 SettingsIcon(systemName: "cpu", color: .purple)
                                 Text("lc.settings.selected32BitEmulator".loc)
                                 Spacer()
-                                Picker(selection: $selected32BitEmulator) {
-                                    Text("lc.common.none".loc).tag("")
-                                    ForEach(sharedModel.arm32EmuApps, id: \.self) { app in
-                                        Text(app.appInfo.displayName()).tag(app.appInfo.relativeBundlePath!)
+                                if sharedModel.arm32EmuApps.isEmpty {
+                                    // Nothing to choose: show a plain
+                                    // "None" instead of a one-item menu.
+                                    Text("lc.common.none".loc)
+                                        .foregroundStyle(.secondary)
+                                } else {
+                                    Picker(selection: $selected32BitEmulator) {
+                                        Text("lc.common.none".loc).tag("")
+                                        ForEach(sharedModel.arm32EmuApps, id: \.self) { app in
+                                            Text(app.appInfo.displayName()).tag(app.appInfo.relativeBundlePath!)
+                                        }
+                                    } label: {
+                                        EmptyView()
                                     }
-                                } label: {
-                                    EmptyView()
+                                    .pickerStyle(.menu)
                                 }
-                                .pickerStyle(.menu)
                             }
                             .padding(.horizontal, 14)
                             .padding(.vertical, 7)
