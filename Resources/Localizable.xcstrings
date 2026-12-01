@@ -34156,13 +34156,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remember window position: when an app window is closed, its size, position and fullscreen state are remembered and restored next time. Edge-gesture switches and sensitivities live in “Gesture Control”: four gestures (App Panel / Sources Panel / Switch App / Hide Dock), each with its own switch and sensitivity (low = fewer accidental triggers, high = easier to trigger)."
+            "value" : "Remember window position: when an app window is closed, its size, position and fullscreen state are remembered and restored next time. Edge-gesture switches and sensitivities live in “Gesture Control”: three gestures (App Panel / Sources Panel / Switch App), each with its own switch and sensitivity (low = fewer accidental triggers, high = easier to trigger)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "记住窗口位置：关掉 App 窗口时记下它的大小、位置和全屏状态，下次打开自动还原。边缘手势的开关和灵敏度都在「手势控制」里：四项手势（App 面板 / 源面板 / 切换应用 / 隐藏快捷栏）各自独立开关、各自一份灵敏度（低档更防误触、高档更好触发）。"
+            "value" : "记住窗口位置：关掉 App 窗口时记下它的大小、位置和全屏状态，下次打开自动还原。边缘手势的开关和灵敏度都在「手势控制」里：三项手势（App 面板 / 源面板 / 切换应用）各自独立开关、各自一份灵敏度（低档更防误触、高档更好触发）。"
           }
         }
       }

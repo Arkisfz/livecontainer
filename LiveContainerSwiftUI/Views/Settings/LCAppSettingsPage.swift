@@ -35,22 +35,12 @@ struct LCAppSettingsPage: View {
     // Background keep-alive for guest apps (off by default; the
     // per-app switch lives in each app's own settings page).
     @AppStorage("LCKeepAliveEnabled", store: LCUtils.appGroupUserDefault) var keepAliveEnabled = false
-    // Edge-swipe app switching: on by default, mirrored for
-    // left-handed use. Up/down gestures are unaffected.
-    @AppStorage("LCEdgeSwipeLeftHanded") var leftHandedEdgeSwipe = true
-    @AppStorage("LCEdgeSwipeEnabled") var edgeSwipeEnabled = true
-    // Horizontal swipe distance that counts as a switch (40-100 pt).
-    // Default 80 pt = "low" sensitivity on the gesture page: fewer
-    // accidental triggers. Shared with LCMultitaskGestureView.
-    @AppStorage("LCEdgeSwipeThreshold") var edgeSwipeThreshold: Double = 80
     // Signing app opened by the top-left button (SideKite by default).
     @AppStorage("LCSigningApp", store: LCUtils.appGroupUserDefault) var signingApp: SigningAppChoice = .sideKite
     // Keychain bridge: guest apps share LiveContainer's keychain group.
     @AppStorage("LCKeychainBridgeEnabled", store: LCUtils.appGroupUserDefault) var keychainBridgeEnabled = true
     // Guest-app notification forwarding (TweakLoader Notification hook).
     @AppStorage("LCForwardGuestNotifications", store: LCUtils.appGroupUserDefault) var forwardGuestNotifications = true
-    // Minimised apps are not kept alive while this is on.
-    @AppStorage("LCMinimizePowerSaving", store: LCUtils.appGroupUserDefault) var minimizePowerSaving = false
     @AppStorage("LCAutoRefreshSources") var autoRefreshSources = false
 
     @State private var notificationAuthStatus = ""
@@ -80,10 +70,8 @@ struct LCAppSettingsPage: View {
                     multiLCSection
                     multitaskingCard
                     keepAliveCard
-                    gesturesSection
                     signingCard
                     keychainCard
-                    powerSavingCard
                     autoRefreshCard
                     appBehaviourCard
                     strictHidingCard
@@ -296,61 +284,6 @@ struct LCAppSettingsPage: View {
     }
 
     @ViewBuilder
-    private var gesturesSection: some View {
-                // MARK: Gestures
-                if matchesAny(["lc.settings.leftHandedGestures".loc,
-                               "lc.settings.edgeSwipe".loc,
-                               "lc.settings.edgeSwipeSensitivity".loc]) {
-                    SettingsSectionHeader(text: "lc.settings.gestures".loc)
-                    SettingsCard {
-                        if matchesTitle("lc.settings.leftHandedGestures".loc) {
-                            HStack(spacing: 12) {
-                                SettingsIcon(systemName: "hand.point.up.left", color: .blue)
-                                Text("lc.settings.leftHandedGestures".loc)
-                                Spacer()
-                                Toggle("", isOn: $leftHandedEdgeSwipe)
-                                    .labelsHidden()
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            SettingsRowDivider()
-                        }
-                        if matchesTitle("lc.settings.edgeSwipe".loc) {
-                            HStack(spacing: 12) {
-                                SettingsIcon(systemName: "arrow.left.and.right", color: .blue)
-                                Text("lc.settings.edgeSwipe".loc)
-                                Spacer()
-                                Toggle("", isOn: $edgeSwipeEnabled)
-                                    .labelsHidden()
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            if edgeSwipeEnabled {
-                                SettingsRowDivider()
-                            }
-                        }
-                        if edgeSwipeEnabled
-                            && matchesTitle("lc.settings.edgeSwipeSensitivity".loc) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text("lc.settings.edgeSwipeSensitivity".loc)
-                                    Spacer()
-                                    Text("lc.settings.edgeSwipeSensitivityValue %lld".localizeWithFormat(Int(edgeSwipeThreshold)))
-                                        .foregroundStyle(.secondary)
-                                }
-                                Slider(value: $edgeSwipeThreshold, in: 40...100, step: 5) {
-                                    Text("lc.settings.edgeSwipeSensitivity".loc)
-                                }
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                        }
-                    }
-                    SettingsSectionFooter(text: "lc.settings.leftHandedGesturesDesc".loc)
-                }
-    }
-
-    @ViewBuilder
     private var signingCard: some View {
                 // MARK: Signing app
                 if matchesTitle("lc.settings.signingApp".loc) {
@@ -390,26 +323,6 @@ struct LCAppSettingsPage: View {
                     }
                     .padding(.top, 18)
                     SettingsSectionFooter(text: "lc.settings.keychainBridgeDesc".loc)
-                }
-    }
-
-    @ViewBuilder
-    private var powerSavingCard: some View {
-                // MARK: Minimise power saving
-                if matchesTitle("lc.settings.minimizePowerSaving".loc) {
-                    SettingsCard {
-                        HStack(spacing: 12) {
-                            SettingsIcon(systemName: "leaf.fill", color: .green)
-                            Text("lc.settings.minimizePowerSaving".loc)
-                            Spacer()
-                            Toggle("", isOn: $minimizePowerSaving)
-                                .labelsHidden()
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                    }
-                    .padding(.top, 18)
-                    SettingsSectionFooter(text: "lc.settings.minimizePowerSavingDesc".loc)
                 }
     }
 

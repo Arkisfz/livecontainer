@@ -39,8 +39,6 @@ struct LCMultitaskGestureView: View {
     @AppStorage("LCPanelGestureApp", store: LCUtils.appGroupUserDefault) var appPanelEnabled = true
     @AppStorage("LCPanelGestureAppSensitivity", store: LCUtils.appGroupUserDefault) var appPanelSensitivity = "medium"
     @AppStorage("LCPanelGestureSources", store: LCUtils.appGroupUserDefault) var sourcesPanelEnabled = false
-    @AppStorage("LCPanelGestureHideDock", store: LCUtils.appGroupUserDefault) var hideDockEnabled = true
-    @AppStorage("LCPanelGestureHideDockSensitivity", store: LCUtils.appGroupUserDefault) var hideDockSensitivity = "medium"
 
     @State private var searchText = ""
 
@@ -85,7 +83,6 @@ struct LCMultitaskGestureView: View {
                 appPanelSection
                 sourcesPanelSection
                 switchAppSection
-                hideDockSection
 
                 Spacer()
                     .frame(height: 24)
@@ -192,34 +189,6 @@ struct LCMultitaskGestureView: View {
             SettingsSectionFooter(text: leftHanded
                 ? "lc.gesture.switchAppDescLeft".loc
                 : "lc.gesture.switchAppDesc".loc)
-        }
-    }
-
-    @ViewBuilder
-    private var hideDockSection: some View {
-        if matchesAny(["lc.gesture.hideDock".loc,
-                       "lc.gesture.sensitivity".loc]) {
-            SettingsSectionHeader(text: "lc.gesture.hideDock".loc)
-            SettingsCard {
-                if matchesTitle("lc.gesture.hideDock".loc) {
-                    HStack(spacing: 12) {
-                        SettingsIcon(systemName: "eye.slash", color: .gray)
-                        Text("lc.gesture.hideDock".loc)
-                        Spacer()
-                        Toggle("", isOn: $hideDockEnabled)
-                            .labelsHidden()
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    SettingsRowDivider()
-                }
-                if matchesTitle("lc.gesture.sensitivity".loc) {
-                    sensitivityRow(selection: $hideDockSensitivity)
-                }
-            }
-            SettingsSectionFooter(text: leftHanded
-                ? "lc.gesture.hideDockDescLeft".loc
-                : "lc.gesture.hideDockDesc".loc)
         }
     }
 
