@@ -175,6 +175,16 @@ import UIKit
         LCUtils.appGroupUserDefault.bool(forKey: "LCPanelGestureSources")
     }
 
+    /// App-panel sensitivity threshold (low 80 / medium 60 / high 40),
+    /// the same 3-level menu as the switch-app sensitivity.
+    private var appPanelThreshold: CGFloat {
+        switch appPanelSensitivity {
+        case "low": return 80
+        case "high": return 40
+        default: return 60 // "medium" and any unknown value
+        }
+    }
+
     // MARK: - Gesture judging
 
     @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
@@ -208,6 +218,16 @@ import UIKit
         // Horizontal-dominant, for both the switch rules and the
         // Dock fallback below.
         guard abs(dx) > abs(dy) * 1.5 else { return }
+
+        // Panel gestures first (step 2): they live on the panel edge,
+        // opposite the switch edge, and the settings page documents
+        // them as the left-edge behaviour. A panel gesture consumes
+        // the swipe, so it never also switches apps or reveals the
+        // Dock. A short inward swipe (past the Dock's 30 pt but
+        // below the panel threshold) still reaches the Dock fallback.
+        if handlePanelGesture(start: start, dx: dx, velocity: recognizer.velocity(in: window)) {
+            return
+        }
 
         // Switch-app rules need the master switch on AND travel past
         // the sensitivity threshold. The Dock fallback below is
@@ -275,6 +295,47 @@ import UIKit
         dock.showDockFromHidden()
     }
 
+    // MARK: - Panel gestures (step 2, LCPanelView)
+    //
+    // The panel edge is the LEFT edge normally, the RIGHT edge when
+    // left-handed mirroring is on — the opposite of the switch edge.
+    // The 20 pt edge-origin rule and the vertical trigger-band check
+    // (done in handlePanEnded) apply here too.
+    //
+    // App panel: edge-inward drag past the App-panel sensitivity
+    // threshold (low 80 / medium 60 / high 40). Sources panel:
+    // edge-outward FLICK, velocity-based (fixed threshold, no
+    // sensitivity menu, matching the settings page). The same
+    // gesture toggles its panel open/closed; firing the other
+    // panel's gesture while one is open switches to that panel.
+    private func handlePanelGesture(start: CGPoint, dx: CGFloat, velocity: CGPoint) -> Bool {
+        guard let window = installedWindow else { return false }
+        let width = window.bounds.width
+        let zone = Self.edgeOriginZone
+        let panelEdgeIsLeft = !leftHanded
+        let fromPanelEdge = panelEdgeIsLeft ? start.x <= zone : start.x >= width - zone
+        guard fromPanelEdge else { return false }
+        let movingInward = panelEdgeIsLeft ? dx > 0 : dx < 0
+        let movingOutward = !movingInward
+
+        if movingInward, appPanelGestureEnabled, abs(dx) > appPanelThreshold {
+            guard Date() >= lockedUntil else { return true }
+            lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
+            LCPanelManager.shared.togglePanel(.app)
+            return true
+        }
+        if movingOutward, sourcesPanelGestureEnabled {
+            let outwardVelocity = panelEdgeIsLeft ? -velocity.x : velocity.x
+            if outwardVelocity > 500 {
+                guard Date() >= lockedUntil else { return true }
+                lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
+                LCPanelManager.shared.togglePanel(.sources)
+                return true
+            }
+        }
+        return false
+    }
+
     // MARK: - Switch app (running windows only, never launches)
 
     /// UUID of the frontmost visible window, or nil when the app list
@@ -310,6 +371,9 @@ import UIKit
         guard target.appUUID != currentUUID else { return }
         lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
         lastSwitchedUUID = target.appUUID
+        // Switching apps closes an open panel, so it does not linger
+        // over the newly-front window.
+        LCPanelManager.shared.closePanel()
         _ = dock.bringMultitaskViewToFront(uuid: target.appUUID)
     }
 

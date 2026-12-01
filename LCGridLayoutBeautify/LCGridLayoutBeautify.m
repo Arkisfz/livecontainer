@@ -28,8 +28,10 @@
 //  Exactly ONE hook: -[LGGridController viewDidLayoutSubviews]. The
 //  grid module itself installs no method hooks; this companion is the
 //  exception, by design — the hook only calls the original
-//  implementation first, then restyles the grid's own view, wrapped in
-//  @try/@catch so it can never crash the host.
+//  implementation first, then restyles the whole window the grid is
+//  in, wrapped in @try/@catch so it can never crash the host.
+//  (The grid mounts onto the native app-list hosting controller, so
+//  its top bar lives outside LGGridController's own view.)
 //
 //  ARC-compatible, iOS 15.0+ (UIButtonConfiguration needs iOS 15).
 //
@@ -47,7 +49,8 @@ static NSString * const kLCGBTitleGridSettings = @"网格设置";
 
 static NSString * const kLCGBLogFileName = @"LCGridLayoutBeautify.log";
 
-static const NSInteger kLCGBMaxInstallAttempts = 30;
+static const NSInteger kLCGBMaxInstallAttempts = 150;
+static const NSTimeInterval kLCGBInstallRetryInterval = 2.0;
 
 #pragma mark - Helpers
 
@@ -96,6 +99,61 @@ static void LCGB_log(NSString *message) {
 
 #pragma mark - Restyle
 
+/// Return a copy of an attributed string with NSFontAttributeName forced
+/// to 13pt and NSForegroundColorAttributeName forced to grey over the
+/// whole range; every other attribute (including attachments) is kept.
+/// Ranges are collected first, then mutated, so enumeration is never
+/// disturbed by the mutation.
+static NSAttributedString *LCGB_forcedStyleAttributedString(NSAttributedString *source) {
+    if (!source) return nil;
+    NSMutableAttributedString *result = [[NSMutableAttributedString alloc] initWithAttributedString:source];
+    if (result.length == 0) return result;
+    NSMutableArray<NSValue *> *ranges = [NSMutableArray array];
+    [result enumerateAttributesInRange:NSMakeRange(0, result.length)
+                               options:0
+                            usingBlock:^(NSDictionary<NSAttributedStringKey, id> *attrs,
+                                         NSRange range,
+                                         BOOL *stop) {
+        (void)attrs;
+        (void)stop;
+        [ranges addObject:[NSValue valueWithRange:range]];
+    }];
+    UIFont *font = [UIFont systemFontOfSize:kLCGBFontSize];
+    UIColor *grey = LCGB_greyColor();
+    for (NSValue *value in ranges) {
+        NSRange range = value.rangeValue;
+        [result addAttribute:NSFontAttributeName value:font range:range];
+        [result addAttribute:NSForegroundColorAttributeName value:grey range:range];
+    }
+    return result;
+}
+
+/// YES when every text character of an attributed string already has
+/// the 13pt system font and grey color (i.e. already styled by us).
+/// Ranges holding only an attachment are skipped: they carry no font
+/// or color of their own, so they must not force a rebuild on every
+/// layout pass.
+static BOOL LCGB_attributedStringAlreadyStyled(NSAttributedString *source) {
+    if (!source || source.length == 0) return NO;
+    __block BOOL styled = YES;
+    UIFont *font = [UIFont systemFontOfSize:kLCGBFontSize];
+    UIColor *grey = LCGB_greyColor();
+    [source enumerateAttributesInRange:NSMakeRange(0, source.length)
+                               options:0
+                            usingBlock:^(NSDictionary<NSAttributedStringKey, id> *attrs,
+                                         NSRange range,
+                                         BOOL *stop) {
+        (void)range;
+        if (attrs[NSAttachmentAttributeName]) return;
+        if (![attrs[NSFontAttributeName] isEqual:font] ||
+            ![attrs[NSForegroundColorAttributeName] isEqual:grey]) {
+            styled = NO;
+            *stop = YES;
+        }
+    }];
+    return styled;
+}
+
 /// Restyle one plain UILabel whose text is one of the two titles.
 /// Returns 1 if anything actually changed, 0 otherwise (idempotent).
 static NSUInteger LCGB_restyleLabel(UILabel *label) {
@@ -116,8 +174,17 @@ static NSUInteger LCGB_restyleLabel(UILabel *label) {
 static BOOL LCGB_buttonHasTargetTitle(UIButton *button) {
     if (LCGB_isTargetTitle([button titleForState:UIControlStateNormal])) return YES;
     if (LCGB_isTargetTitle(button.currentTitle)) return YES;
+    // Titles carried only as attributed strings: plain titleForState /
+    // currentTitle return nil for those, so check the attributed forms
+    // too. (currentAttributedTitle synthesizes from the plain title
+    // when no attributed title was set, which is harmless here.)
+    if (LCGB_isTargetTitle([button attributedTitleForState:UIControlStateNormal].string)) return YES;
+    if (LCGB_isTargetTitle(button.currentAttributedTitle.string)) return YES;
     UIButtonConfiguration *configuration = button.configuration;
-    if (configuration && LCGB_isTargetTitle(configuration.title)) return YES;
+    if (configuration) {
+        if (LCGB_isTargetTitle(configuration.title)) return YES;
+        if (LCGB_isTargetTitle(configuration.attributedTitle.string)) return YES;
+    }
     return NO;
 }
 
@@ -136,10 +203,32 @@ static NSUInteger LCGB_restyleButton(UIButton *button) {
 
     UIButtonConfiguration *configuration = button.configuration;
     if (configuration) {
-        // (a) Configuration-based button. Already styled by us if the
-        // transformer is set and the base color is already grey; the
-        // grid re-applying its own configuration clears both, so we
-        // would simply style it again on the next layout pass.
+        // (a) Configuration-based button.
+        NSAttributedString *attributedTitle = configuration.attributedTitle;
+        if (attributedTitle && LCGB_isTargetTitle(attributedTitle.string)) {
+            // Title carried as an attributed string: the transformer
+            // below does NOT apply to it, so rebuild the string with
+            // 13pt font + grey color forced, preserving every other
+            // attribute (including attachments).
+            if ([configuration.baseForegroundColor isEqual:grey] &&
+                LCGB_attributedStringAlreadyStyled(attributedTitle)) {
+                return 0;
+            }
+            UIButtonConfiguration *newConfiguration = [configuration copy];
+            newConfiguration.baseForegroundColor = grey;
+            newConfiguration.attributedTitle =
+                LCGB_forcedStyleAttributedString(attributedTitle);
+            if (newConfiguration.image) {
+                newConfiguration.image =
+                    [newConfiguration.image imageByApplyingSymbolConfiguration:symbolConfig];
+            }
+            button.configuration = newConfiguration;
+            return 1;
+        }
+        // Plain title string. Already styled by us if the transformer
+        // is set and the base color is already grey; the grid
+        // re-applying its own configuration clears both, so we would
+        // simply style it again on the next layout pass.
         if (configuration.titleTextAttributesTransformer != nil &&
             [configuration.baseForegroundColor isEqual:grey]) {
             return 0;
@@ -163,6 +252,20 @@ static NSUInteger LCGB_restyleButton(UIButton *button) {
     }
 
     // (b) Plain button.
+    NSAttributedString *plainAttributed = [button attributedTitleForState:UIControlStateNormal];
+    if (plainAttributed && LCGB_isTargetTitle(plainAttributed.string)) {
+        // Title carried as an attributed string: titleLabel.font and
+        // setTitleColor do not affect it, so rebuild the string.
+        if (LCGB_attributedStringAlreadyStyled(plainAttributed)) {
+            return 0;
+        }
+        [button setAttributedTitle:LCGB_forcedStyleAttributedString(plainAttributed)
+                          forState:UIControlStateNormal];
+        if (button.imageView) {
+            button.imageView.preferredSymbolConfiguration = symbolConfig;
+        }
+        return 1;
+    }
     BOOL changed = NO;
     if (button.titleLabel && button.titleLabel.font.pointSize != kLCGBFontSize) {
         button.titleLabel.font = font;
@@ -203,16 +306,22 @@ static IMP sOriginalViewDidLayoutSubviews = NULL;
 static BOOL sHookInstalled = NO;
 
 /// Replacement for -[LGGridController viewDidLayoutSubviews].
-/// Calls the original first, then restyles the grid's own view.
+/// Calls the original first, then restyles the window the grid is in.
 /// Never throws: everything after the original call is guarded.
 static void LCGB_viewDidLayoutSubviews(id self, SEL _cmd) {
     if (sOriginalViewDidLayoutSubviews) {
         ((void (*)(id, SEL))sOriginalViewDidLayoutSubviews)(self, _cmd);
     }
     @try {
+        // The grid mounts onto the native app-list hosting controller,
+        // so its top bar ("恢复原生" / "网格设置") may live outside
+        // LGGridController's own view — in the hosting controller's
+        // view or another container. Walk the whole window when there
+        // is one, falling back to the controller's own view.
         UIView *rootView = nil;
         if ([self respondsToSelector:@selector(view)]) {
-            rootView = (UIView *)[self view];
+            UIView *gridView = (UIView *)[self view];
+            rootView = gridView.window ?: gridView;
         }
         if (rootView) {
             NSUInteger changed = LCGB_restyleView(rootView);
@@ -246,9 +355,11 @@ static BOOL LCGB_installHook(Class gridControllerClass) {
 #pragma mark - Install with retry
 
 /// Try to install the hook; if LGGridController is not loaded yet
-/// (this tweak may load before LCGridLayout_v24), retry once per
-/// second, up to kLCGBMaxInstallAttempts attempts. All on the main
-/// queue; stops retrying as soon as the hook is installed.
+/// (this tweak may load before LCGridLayout_v24), retry every
+/// kLCGBInstallRetryInterval seconds, up to kLCGBMaxInstallAttempts
+/// attempts (about 5 minutes — the class took longer than 30 seconds
+/// to appear on some launches). All on the main queue; stops retrying
+/// as soon as the hook is installed.
 static void LCGB_tryInstall(NSInteger attempt) {
     Class gridControllerClass = NSClassFromString(@"LGGridController");
     if (gridControllerClass) {
@@ -260,10 +371,10 @@ static void LCGB_tryInstall(NSInteger attempt) {
         return;
     }
     if (attempt >= kLCGBMaxInstallAttempts) {
-        LCGB_log(@"gave up: LGGridController not found after 30 attempts");
+        LCGB_log(@"gave up: LGGridController not found after 150 attempts");
         return;
     }
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kLCGBInstallRetryInterval * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
         LCGB_tryInstall(attempt + 1);
     });

@@ -136,6 +136,23 @@ class AppInfoProvider {
     @Published var isDockHidden: Bool = false
     @Published var settingsChanged: Bool = false
 
+    // MARK: - Hide Dock setting (LCHideDock)
+    /// The 隐藏快捷栏 setting (App Group suite, default ON like the
+    /// settings page). When ON the dock starts slid to the side and is
+    /// re-hidden whenever the setting itself changes. The user can
+    /// still swipe it back in with the edge gesture, which only
+    /// changes the runtime state (isDockHidden), not the setting.
+    private var hideDockSetting: Bool {
+        let defaults = LCUtils.appGroupUserDefault
+        return defaults.object(forKey: "LCHideDock") == nil
+            ? true : defaults.bool(forKey: "LCHideDock")
+    }
+
+    /// Last LCHideDock value this manager applied. Only a real change
+    /// of the setting re-applies it, so a dock the user swiped back
+    /// in is not re-hidden by unrelated settings changes.
+    private var lastAppliedHideDock: Bool?
+
     @objc public var windowHostingView = VirtualWindowsHostView()
     internal var hostingController: UIHostingController<AnyView>?
 
@@ -292,6 +309,9 @@ class AppInfoProvider {
         // the moment multitasking exists.
         LCEdgeGestureManager.shared.installIfNeeded()
         setupDockView()
+        // 隐藏快捷栏: remember the setting's current value so
+        // userDefaultsDidChange only reacts to a real change of it.
+        lastAppliedHideDock = hideDockSetting
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(userDefaultsDidChange),
@@ -330,6 +350,14 @@ class AppInfoProvider {
     @objc private func userDefaultsDidChange() {
         DispatchQueue.main.async {
             self.settingsChanged.toggle()
+            // 隐藏快捷栏: only a real change of the LCHideDock value
+            // re-applies it, so a dock the user swiped back in is not
+            // re-hidden by unrelated settings changes.
+            let hideDock = self.hideDockSetting
+            if self.lastAppliedHideDock != hideDock {
+                self.lastAppliedHideDock = hideDock
+                self.isDockHidden = hideDock
+            }
             if self.isVisible {
                 self.updateDockFrame()
             }
@@ -466,6 +494,13 @@ class AppInfoProvider {
         
         DispatchQueue.main.async {
             self.isVisible = true
+            // 隐藏快捷栏 (LCHideDock): when the setting is on, the
+            // dock starts slid to the side instead of fully visible.
+            // A later explicit reveal (edge swipe) is not undone
+            // here because showDock only runs while the dock is
+            // invisible.
+            self.isDockHidden = self.hideDockSetting
+            self.lastAppliedHideDock = self.hideDockSetting
             
             let screenBounds = keyWindow.bounds
             let currentDockWidth = self.dockWidth
@@ -888,6 +923,14 @@ public struct MultitaskDockSwiftView: View {
     @State private var dragOffset = CGSize.zero
     @State private var isMoving: Bool = false
     @AppStorage("LCHideCollapsedDock", store: LCUtils.appGroupUserDefault) var hideCollapsedDock: Bool = false
+
+    /// 隐藏折叠 Dock: when the dock is both collapsed and hidden to
+    /// the side, it is fully hidden (invisible and untouchable),
+    /// not just faded to 0.01 opacity. It comes back with the
+    /// edge-swipe Dock slide-back (which clears isDockHidden).
+    private var dockHiddenCompletely: Bool {
+        hideCollapsedDock && dockManager.isCollapsed && dockManager.isDockHidden
+    }
     
     // Calculate dynamic padding based on user settings
     private var dynamicPadding: CGFloat {
@@ -938,7 +981,8 @@ public struct MultitaskDockSwiftView: View {
                 }
             }
             .scaleEffect(dockManager.isVisible ? 1.0 : 0.8)
-            .opacity(dockManager.isDockHidden ? (hideCollapsedDock && dockManager.isCollapsed ? 0.01 : 0.4) : 1.0)
+            .opacity(dockHiddenCompletely ? 0 : (dockManager.isDockHidden ? 0.4 : 1.0))
+            .allowsHitTesting(!dockHiddenCompletely)
             .offset(dragOffset)
             .position(x: g.size.width / 2, y: g.size.height / 2)
         }

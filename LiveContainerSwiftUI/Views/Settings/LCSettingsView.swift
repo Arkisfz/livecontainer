@@ -177,7 +177,8 @@ struct LCSettingsView: View {
     @AppStorage("LCKeepSelectedWhenQuit") var keepSelectedWhenQuit = false
     @AppStorage("LCWaitForDebugger") var waitForDebugger = false
     @AppStorage("LCSharePrivateDataWithLiveProcess") var sharePrivateDataWithLiveProcess = false
-    @AppStorage("BKNoWatchdogs") var disableLiveProcessWatchdog = false
+    // NOTE: BKNoWatchdogs was removed (fake-switch audit): no watchdog
+    // termination code exists in this codebase to gate.
     
     @EnvironmentObject private var sharedModel : SharedModel
     
@@ -701,7 +702,6 @@ struct LCSettingsView: View {
                                        "lc.settings.dev.keepSelectedWhenQuit".loc,
                                        "lc.settings.dev.waitForDebugger".loc,
                                        "lc.settings.dev.allowPrivateDataFromLiveProcess".loc,
-                                       "lc.settings.dev.disableLiveProcessWatchdog".loc,
                                        "lc.settings.dev.exportCert".loc,
                                        "lc.settings.dev.exportDyld".loc,
                                        "lc.settings.dev.nukeSideStore".loc,
@@ -750,14 +750,11 @@ struct LCSettingsView: View {
                                 .padding(.vertical, 8)
                                 SettingsRowDivider()
                             }
-                            if matchesTitle("lc.settings.dev.disableLiveProcessWatchdog".loc) {
-                                Toggle(isOn: $disableLiveProcessWatchdog) {
-                                    Text("lc.settings.dev.disableLiveProcessWatchdog".loc)
-                                }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                SettingsRowDivider()
-                            }
+                            // NOTE: the "disable LiveProcess watchdog" row
+                            // was removed (fake-switch audit): no watchdog
+                            // termination code exists in this codebase to
+                            // gate, so the toggle did nothing. The key
+                            // stays in Localizable.xcstrings, unused.
                             if matchesTitle("lc.settings.dev.exportCert".loc) {
                                 Button {
                                     export()

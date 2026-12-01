@@ -16,6 +16,9 @@
 @property(nonatomic) CGRect originalFrame;
 @property(nonatomic) UIBarButtonItem *maximizeButton;
 @property(nonatomic) bool isAppTerminationRequested;
+// YES when this window collapsed the Dock because it was maximised
+// (LCMaximizeCollapseDock); cleared when the Dock is expanded again.
+@property(nonatomic) BOOL collapsedDockForMaximize;
 @end
 
 @implementation DecoratedAppSceneViewController
@@ -26,11 +29,22 @@
     [rootVC addChildViewController:self];
     
     _dataUUID = dataUUID;
-    _scaleRatio = 1.0;
     _isMaximized = [NSUserDefaults.lcUserDefaults boolForKey:@"LCLaunchMultitaskMaximized"];
     _appSceneVC = [[AppSceneViewController alloc] initWithBundleId:bundleId dataUUID:dataUUID delegate:self];
     self.title = windowName;
+    // 记住窗口位置: a saved geometry for this app wins over the
+    // "launch maximised" default (it is per-app and more specific).
+    NSDictionary *savedGeometry = [self savedWindowGeometry];
+    if (savedGeometry) {
+        _isMaximized = [savedGeometry[@"maximized"] boolValue];
+    }
     [self setupDecoratedView];
+    if (savedGeometry) {
+        [self applySavedWindowGeometry:savedGeometry];
+    }
+    // 默认缩放比例 / 自适应缩放比例: new windows open at the
+    // initial scale (the frame is final now).
+    [self applyInitialScaleRatio];
     
     [MultitaskDockManager.shared addRunningApp:windowName appUUID:dataUUID view:self.view];
     
@@ -220,17 +234,122 @@
     return containerView;
 }
 
-- (void)scaleSliderChanged:(_UIPrototypingMenuSlider *)slider {
-    self.scaleRatio = slider.value;
-    self.appSceneVC.scaleRatio = _scaleRatio;
-    if(self.appSceneVC.usesHostingControllerAPI) {
-        self.appSceneVC.contentView.transform = CGAffineTransformMakeScale(_scaleRatio, _scaleRatio);
+// MARK: - Window state / scale settings (enhanced parity)
+//
+// The enhanced build persists each window (czfSaveWindowState /
+// czfApplySavedWindowStateIfNeeded) and scales it
+// (czfApplyInitialScaleRatio / czfApplyAdaptiveScaleRatio). The same
+// three settings drive it here: LCRememberWindowPosition,
+// LCDefaultWindowScale, LCAdaptiveWindowScale. All three live in the
+// App Group suite (lcSharedDefaults).
+
+- (BOOL)multitaskBoolSetting:(NSString *)key defaultValue:(BOOL)def {
+    NSUserDefaults *defaults = [NSUserDefaults lcSharedDefaults];
+    if ([defaults objectForKey:key] == nil) return def;
+    return [defaults boolForKey:key];
+}
+
+- (double)multitaskDoubleSetting:(NSString *)key defaultValue:(double)def {
+    NSUserDefaults *defaults = [NSUserDefaults lcSharedDefaults];
+    if ([defaults objectForKey:key] == nil) return def;
+    return [defaults doubleForKey:key];
+}
+
+// 记住窗口位置: the saved geometry for one app, keyed by bundle id
+// inside the App Group dict "LCWindowGeometry". The origin is
+// normalised (0..1 of the fullscreen size) so the position survives
+// rotation and different screen sizes; the size is absolute points.
+- (NSDictionary *)savedWindowGeometry {
+    if (![self multitaskBoolSetting:@"LCRememberWindowPosition" defaultValue:YES]) return nil;
+    NSString *bundleId = self.appSceneVC.bundleId;
+    if (bundleId.length == 0) return nil;
+    NSDictionary *all = [[NSUserDefaults lcSharedDefaults] dictionaryForKey:@"LCWindowGeometry"];
+    NSDictionary *geometry = all[bundleId];
+    if (![geometry isKindOfClass:[NSDictionary class]]) return nil;
+    return geometry;
+}
+
+- (void)saveWindowGeometry {
+    if (![self multitaskBoolSetting:@"LCRememberWindowPosition" defaultValue:YES]) return;
+    NSString *bundleId = self.appSceneVC.bundleId;
+    if (bundleId.length == 0) return;
+    CGRect maxFrame = UIEdgeInsetsInsetRect(self.view.window.frame, self.view.window.safeAreaInsets);
+    if (maxFrame.size.width <= 0 || maxFrame.size.height <= 0) return;
+    // Maximised: save the pre-maximise windowed frame (originalFrame,
+    // whose origin is already normalised) plus the maximised flag.
+    // Windowed: save the current frame with a normalised origin.
+    CGFloat ox, oy, w, h;
+    if (self.isMaximized) {
+        ox = self.originalFrame.origin.x;
+        oy = self.originalFrame.origin.y;
+        w = self.originalFrame.size.width;
+        h = self.originalFrame.size.height;
     } else {
-        self.appSceneVC.contentView.layer.sublayerTransform = CATransform3DMakeScale(_scaleRatio, _scaleRatio, 1.0);
+        ox = self.view.frame.origin.x / maxFrame.size.width;
+        oy = self.view.frame.origin.y / maxFrame.size.height;
+        w = self.view.frame.size.width;
+        h = self.view.frame.size.height;
+    }
+    NSDictionary *geometry = @{
+        @"ox": @(ox), @"oy": @(oy), @"w": @(w), @"h": @(h),
+        @"maximized": @(self.isMaximized)
+    };
+    NSUserDefaults *defaults = [NSUserDefaults lcSharedDefaults];
+    NSMutableDictionary *all = [[defaults dictionaryForKey:@"LCWindowGeometry"] mutableCopy];
+    if (!all) all = [NSMutableDictionary dictionary];
+    all[bundleId] = geometry;
+    [defaults setObject:all forKey:@"LCWindowGeometry"];
+}
+
+- (void)applySavedWindowGeometry:(NSDictionary *)geometry {
+    CGRect maxFrame = UIEdgeInsetsInsetRect(self.view.window.frame, self.view.window.safeAreaInsets);
+    if (maxFrame.size.width <= 0 || maxFrame.size.height <= 0) return;
+    CGFloat w = MIN([geometry[@"w"] doubleValue], maxFrame.size.width);
+    CGFloat h = MIN([geometry[@"h"] doubleValue], maxFrame.size.height);
+    CGFloat ox = [geometry[@"ox"] doubleValue];
+    CGFloat oy = [geometry[@"oy"] doubleValue];
+    self.originalFrame = CGRectMake(ox, oy, w, h);
+    if (!self.isMaximized) {
+        self.view.frame = CGRectMake(ox * maxFrame.size.width, oy * maxFrame.size.height, w, h);
+    }
+}
+
+// 默认缩放比例: new windows open at this scale (default 100%).
+// 自适应缩放比例: when on, the scale is the window width /
+// fullscreen width ratio instead (recomputed on resize, maximise
+// and restore), so the whole interface scales into the window.
+- (void)applyInitialScaleRatio {
+    CGFloat ratio;
+    if ([self multitaskBoolSetting:@"LCAdaptiveWindowScale" defaultValue:NO]) {
+        ratio = [self adaptiveScaleRatio];
+    } else {
+        double percent = [self multitaskDoubleSetting:@"LCDefaultWindowScale" defaultValue:100];
+        ratio = (CGFloat)(percent / 100.0);
+        ratio = MAX(0.5, MIN(2.0, ratio));
+    }
+    self.scaleRatio = ratio;
+    self.appSceneVC.scaleRatio = ratio;
+}
+
+- (CGFloat)adaptiveScaleRatio {
+    CGFloat fullscreenWidth = self.view.window.frame.size.width;
+    if (fullscreenWidth <= 0) fullscreenWidth = UIScreen.mainScreen.bounds.size.width;
+    if (fullscreenWidth <= 0) return 1.0;
+    CGFloat ratio = self.view.frame.size.width / fullscreenWidth;
+    return MAX(0.2, MIN(1.0, ratio));
+}
+
+- (void)applyScaleRatio:(CGFloat)ratio {
+    self.scaleRatio = ratio;
+    self.appSceneVC.scaleRatio = ratio;
+    if (self.appSceneVC.usesHostingControllerAPI) {
+        self.appSceneVC.contentView.transform = CGAffineTransformMakeScale(ratio, ratio);
+    } else {
+        self.appSceneVC.contentView.layer.sublayerTransform = CATransform3DMakeScale(ratio, ratio, 1.0);
     }
     __weak typeof(self) weakSelf = self;
     [self.appSceneVC updateFrameWithSettingsBlock:^(UIMutableApplicationSceneSettings *settings) {
-        if(weakSelf.isMaximized) {
+        if (weakSelf.isMaximized) {
             [weakSelf updateMaximizedSafeAreaWithSettings:settings];
         } else {
             // it seems some apps don't honor these settings so we don't cover the top of the app
@@ -240,8 +359,57 @@
     }];
 }
 
+- (void)applyAdaptiveScaleRatio {
+    [self applyScaleRatio:[self adaptiveScaleRatio]];
+}
+
+// Re-apply the scale policy for the current frame: adaptive on
+// means recompute the ratio from the frame; adaptive off means the
+// default scale already applied at creation stays.
+- (void)applyScalePolicyForCurrentFrame {
+    if ([self multitaskBoolSetting:@"LCAdaptiveWindowScale" defaultValue:NO]) {
+        [self applyAdaptiveScaleRatio];
+    }
+}
+
+// MARK: - Maximise / Dock collapse
+
+// 最大化时收起快捷栏: collapse the Dock when a window is maximised;
+// the flag remembers that this window did it, so the Dock is only
+// expanded again when the last maximised window is restored.
+- (void)collapseDockForMaximizedWindowIfNeeded {
+    if (![self multitaskBoolSetting:@"LCMaximizeCollapseDock" defaultValue:YES]) return;
+    MultitaskDockManager *dock = MultitaskDockManager.shared;
+    if (dock.isCollapsed) return;
+    dock.isCollapsed = YES;
+    self.collapsedDockForMaximize = YES;
+    [dock notifyDockCollapseChanged];
+}
+
+- (void)restoreDockAfterMaximizedWindowIfNeeded {
+    if (!self.collapsedDockForMaximize) return;
+    self.collapsedDockForMaximize = NO;
+    // Another window may still be maximised; only expand the Dock
+    // when none is.
+    for (UIView *subview in MultitaskDockManager.shared.windowHostingView.subviews) {
+        DecoratedAppSceneViewController *vc = (DecoratedAppSceneViewController *)subview._viewDelegate;
+        if (vc != self && [vc isKindOfClass:[DecoratedAppSceneViewController class]] && vc.isMaximized) {
+            return;
+        }
+    }
+    MultitaskDockManager *dock = MultitaskDockManager.shared;
+    dock.isCollapsed = NO;
+    [dock notifyDockCollapseChanged];
+}
+
+- (void)scaleSliderChanged:(_UIPrototypingMenuSlider *)slider {
+    [self applyScaleRatio:slider.value];
+}
+
 - (void)closeWindow {
     _isAppTerminationRequested = true;
+    // 记住窗口位置: persist the window before it goes away.
+    [self saveWindowGeometry];
     // A closed window is no longer minimised: drop its minimise
     // records (list entry + auto-close timestamp).
     NSString *closedBundleId = self.appSceneVC.bundleId;
@@ -336,6 +504,11 @@
             [self.view layoutIfNeeded];
         } completion:^(BOOL finished) {
             self.isMaximized = NO;
+            // 最大化时收起快捷栏: expand the Dock again (only when
+            // no other window is still maximised), and re-apply the
+            // scale policy for the restored frame.
+            [self restoreDockAfterMaximizedWindowIfNeeded];
+            [self applyScalePolicyForCurrentFrame];
             UIImage *maximizeImage = [UIImage systemImageNamed:@"arrow.up.left.and.arrow.down.right.circle"];
             UIImageConfiguration *maximizeConfig = [UIImageSymbolConfiguration configurationWithPointSize:16.0 weight:UIImageSymbolWeightMedium];
             self.maximizeButton.image = [maximizeImage imageWithConfiguration:maximizeConfig];
@@ -348,6 +521,8 @@
         [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
             self.isMaximized = YES;
             [self updateVerticalConstraints];
+            // 最大化时收起快捷栏: collapse the Dock while maximised.
+            [self collapseDockForMaximizedWindowIfNeeded];
             
             self.view.layer.borderWidth = 0;
             self.resizeHandle.alpha = 0;
@@ -356,6 +531,9 @@
             
             [self.view layoutIfNeeded];
         } completion:^(BOOL finished) {
+            // 自适应缩放比例: a maximised window is fullscreen-wide,
+            // so its adaptive ratio is 1.0.
+            [self applyScalePolicyForCurrentFrame];
             UIImage *restoreImage = [UIImage systemImageNamed:@"arrow.down.right.and.arrow.up.left.circle"];
             UIImageConfiguration *restoreConfig = [UIImageSymbolConfiguration configurationWithPointSize:16.0 weight:UIImageSymbolWeightMedium];
             self.maximizeButton.image = [restoreImage imageWithConfiguration:restoreConfig];
@@ -364,6 +542,9 @@
 }
 
 - (void)appSceneVCAppDidExit:(AppSceneViewController*)vc {
+    // 记住窗口位置: also persist here, so a window that exits on its
+    // own (crash / terminate) is remembered too.
+    [self saveWindowGeometry];
     BOOL skipTerminationScreen = [NSUserDefaults.lcSharedDefaults boolForKey:@"LCSkipTerminatedScreen"];
     BOOL isManual = _isAppTerminationRequested;
     if(isManual || skipTerminationScreen) {
@@ -519,6 +700,12 @@
     frame.size.height = MAX(50, frame.size.height + point.y);
     self.view.frame = frame;
     [self updateOriginalFrame];
+    // 自适应缩放比例: recompute the ratio once the resize ends
+    // (the footer promises a re-calculation after resizing).
+    if (sender.state == UIGestureRecognizerStateEnded ||
+        sender.state == UIGestureRecognizerStateCancelled) {
+        [self applyScalePolicyForCurrentFrame];
+    }
 }
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {

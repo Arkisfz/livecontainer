@@ -29,9 +29,16 @@ enum LCSettingsBackup {
         "LCMinimizePowerSaving",
         "LCPanelGestureApp",
         "LCPanelGestureSources",
+        "LCHideDock",
+        "LCMaximizeCollapseDock",
+        "LCRememberWindowPosition",
+        "LCAdaptiveWindowScale",
     ]
     private static let doubleKeysStandard: [String] = [
         "LCEdgeSwipeThreshold",
+    ]
+    private static let doubleKeysAppGroup: [String] = [
+        "LCDefaultWindowScale",
     ]
     private static let stringKeysStandard: [String] = [
         "LCEdgeSwipeVerticalZone",
@@ -61,6 +68,11 @@ enum LCSettingsBackup {
         for key in doubleKeysStandard {
             if UserDefaults.standard.object(forKey: key) != nil {
                 out[key] = UserDefaults.standard.double(forKey: key)
+            }
+        }
+        for key in doubleKeysAppGroup {
+            if LCUtils.appGroupUserDefault.object(forKey: key) != nil {
+                out[key] = LCUtils.appGroupUserDefault.double(forKey: key)
             }
         }
         for key in stringKeysStandard {
@@ -126,6 +138,12 @@ enum LCSettingsBackup {
         for key in doubleKeysStandard {
             if let value = json[key] as? Double {
                 UserDefaults.standard.set(value, forKey: key)
+                applied += 1
+            }
+        }
+        for key in doubleKeysAppGroup {
+            if let value = json[key] as? Double {
+                LCUtils.appGroupUserDefault.set(value, forKey: key)
                 applied += 1
             }
         }
