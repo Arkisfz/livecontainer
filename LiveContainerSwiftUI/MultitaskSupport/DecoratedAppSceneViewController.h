@@ -16,6 +16,9 @@ API_AVAILABLE(ios(16.0))
 - (void)minimizeWindow;
 - (void)minimizeWindowPiP;
 - (void)unminimizeWindowPiP;
+// Exposed so Swift (MultitaskDockManager) can close a window that
+// was left minimised longer than the auto-close time.
+- (void)closeWindow;
 - (void)updateVerticalConstraints;
 @property(nonatomic, copy) void (^pidAvailableHandler)(NSNumber *pid, NSError *error);
 @end

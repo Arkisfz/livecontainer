@@ -300,6 +300,14 @@ class AppInfoProvider {
             name: UIDevice.orientationDidChangeNotification,
             object: nil
         )
+        // Minimise auto-close: once a minute, close windows that
+        // have been left minimised longer than the chosen time
+        // (Picture-in-Picture windows and keep-alive apps are
+        // exempt). The timer is retained by the run loop; the
+        // manager is a singleton that lives for the app's lifetime.
+        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            self?.closeExpiredMinimizedWindows()
+        }
     }
     
     deinit {
@@ -628,9 +636,18 @@ class AppInfoProvider {
             // it is no longer minimised: clear it from the list the
             // keep-alive module checks for power saving.
             if let bundleId = decoratedVC?.appSceneVC.bundleId {
+                // A minimised window left alone longer than the
+                // auto-close time is closed instead of restored.
+                if shouldAutoCloseMinimizedWindow(bundleId: bundleId) {
+                    decoratedVC?.closeWindow()
+                    return
+                }
                 var minimised = UserDefaults.lcShared().array(forKey: "LCMinimizedAppBundlePaths") as? [String] ?? []
                 minimised.removeAll { $0 == bundleId }
                 UserDefaults.lcShared().set(minimised, forKey: "LCMinimizedAppBundlePaths")
+                var minimisedAt = UserDefaults.lcShared().dictionary(forKey: "LCMinimizedAtTimestamps") ?? [:]
+                minimisedAt.removeValue(forKey: bundleId)
+                UserDefaults.lcShared().set(minimisedAt, forKey: "LCMinimizedAtTimestamps")
             }
             view.layer.removeAllAnimations()
             view.isHidden = true
@@ -734,6 +751,56 @@ class AppInfoProvider {
                 }
             }
         }
+    }
+
+    // MARK: - Minimised-window auto-close
+
+    /// The time (seconds since 1970) a window was minimised, or nil
+    /// if it was never recorded. Stored as NSNumber in the App Group
+    /// defaults by DecoratedAppSceneViewController.minimizeWindow.
+    private func minimizedAt(bundleId: String) -> Double? {
+        let value = UserDefaults.lcShared().dictionary(forKey: "LCMinimizedAtTimestamps")?[bundleId]
+        if let number = value as? NSNumber { return number.doubleValue }
+        return value as? Double
+    }
+
+    /// True when a minimised window has been left alone longer than
+    /// the auto-close time in Settings. Picture-in-Picture windows
+    /// are never recorded as minimised, so they never reach here.
+    func shouldAutoCloseMinimizedWindow(bundleId: String) -> Bool {
+        let defaults = UserDefaults.lcShared()
+        guard defaults.bool(forKey: "LCMinAutoCloseEnabled") else { return false }
+        let minutes = defaults.double(forKey: "LCMinAutoCloseMinutes")
+        let limit = (minutes > 0 ? minutes : 30) * 60
+        guard let at = minimizedAt(bundleId: bundleId) else { return false }
+        return Date().timeIntervalSince1970 - at > limit
+    }
+
+    /// Close every window that has been left minimised longer than
+    /// the chosen time. Apps with keep-alive on are exempt (the
+    /// keep-alive whitelist). Called once a minute from the timer in
+    /// init(), and the restore path checks the same condition before
+    /// bringing a window back.
+    @objc public func closeExpiredMinimizedWindows() {
+        let defaults = UserDefaults.lcShared()
+        guard defaults.bool(forKey: "LCMinAutoCloseEnabled") else { return }
+        guard let stamps = defaults.dictionary(forKey: "LCMinimizedAtTimestamps"),
+              !stamps.isEmpty else { return }
+        var minimised = defaults.array(forKey: "LCMinimizedAppBundlePaths") as? [String] ?? []
+        var stampsLeft = stamps
+        for app in apps {
+            guard let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController,
+                  let bundleId = vc.appSceneVC.bundleId,
+                  minimised.contains(bundleId),
+                  shouldAutoCloseMinimizedWindow(bundleId: bundleId) else { continue }
+            // Keep-alive apps are exempt from auto-close.
+            if app.appInfo?.keepAlive == true { continue }
+            vc.closeWindow()
+            minimised.removeAll { $0 == bundleId }
+            stampsLeft.removeValue(forKey: bundleId)
+        }
+        defaults.set(minimised, forKey: "LCMinimizedAppBundlePaths")
+        defaults.set(stampsLeft, forKey: "LCMinimizedAtTimestamps")
     }
     
     @objc public func toggleDockCollapse() {

@@ -216,6 +216,118 @@ struct LCSettingsView: View {
                 VStack(spacing: 0) {
                     SettingsSearchField(text: $searchText)
 
+                    jitLessSection
+                    jitSection
+                    emulatorCard
+                    appSettingsCard
+                    sourcesModulesCard
+                    storageDataCard
+                    aboutSection
+                    versionLabel
+                    developerSection
+
+                    Spacer()
+                        .frame(height: 24)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .background(Color(UIColor.systemGroupedBackground))
+            .navigationTitle("lc.tabView.settings".loc)
+            .navigationBarTitleDisplayMode(.large)
+        }
+        .navigationViewStyle(StackNavigationViewStyle())
+        .alert("lc.common.error".loc, isPresented: $errorShow) {
+        } message: {
+            Text(errorInfo)
+        }
+        .alert("lc.common.success".loc, isPresented: $successShow) {
+        } message: {
+            Text(successInfo)
+        }
+        .alert("lc.settings.importCertificate".loc, isPresented: $certificateImportAlert.show) {
+            Button {
+                certificateImportAlert.close(result: true)
+            } label: {
+                Text("lc.common.ok".loc)
+            }
+
+            Button("lc.common.cancel".loc, role: .cancel) {
+                certificateImportAlert.close(result: false)
+            }
+        } message: {
+            Text("lc.settings.importCertificateDesc".loc)
+        }
+        .alert("lc.settings.removeCertificate".loc, isPresented: $certificateRemoveAlert.show) {
+            Button(role: .destructive) {
+                certificateRemoveAlert.close(result: true)
+            } label: {
+                Text("lc.common.ok".loc)
+            }
+
+            Button("lc.common.cancel".loc, role: .cancel) {
+                certificateRemoveAlert.close(result: false)
+            }
+        } message: {
+            Text("lc.settings.removeCertificateDesc".loc)
+        }
+        .alert("lc.settings.importCertFromBuiltinSideStore".loc, isPresented: $certificateImportFromBuiltInSideStoreAlert.show) {
+            Button {
+                certificateImportFromBuiltInSideStoreAlert.close(result: true)
+            } label: {
+                Text("lc.common.ok".loc)
+            }
+            Button("lc.common.cancel".loc, role: .cancel) {
+                certificateImportFromBuiltInSideStoreAlert.close(result: false)
+            }
+        } message: {
+            Text("lc.settings.importCertFromBuiltinSideStoreDesc".loc)
+        }
+        .betterFileImporter(isPresented: $certificateImportFileAlert.show, types: [.p12], multiple: false, callback: { fileUrls in
+            certificateImportFileAlert.close(result: fileUrls[0])
+        }, onDismiss: {
+            certificateImportFileAlert.close(result: nil)
+        })
+        .textFieldAlert(
+            isPresented: $certificateImportPasswordAlert.show,
+            title: "lc.settings.importCertificateInputPassword".loc,
+            text: $certificateImportPasswordAlert.initVal,
+            placeholder: "",
+            action: { newText in
+                certificateImportPasswordAlert.close(result: newText)
+            },
+            actionCancel: {_ in
+                certificateImportPasswordAlert.close(result: nil)
+                certificateImportPasswordAlert.show = false
+            }
+        )
+        .onAppear() {
+            refreshEnabledTweakCount()
+            if !isViewAppeared {
+                guard sharedModel.selectedTab == .settings, let link = sharedModel.deepLink else { return }
+                // A "source" link is left in place: LCSourcesView consumes it
+                // once the Sources row below pushes it.
+                if link.host != "source" {
+                    sharedModel.deepLink = nil
+                }
+                handleURL(url: link)
+                isViewAppeared = true
+            }
+        }
+        .onChange(of: sharedModel.deepLink) { link in
+            guard sharedModel.selectedTab == .settings, let link else { return }
+            if link.host != "source" {
+                sharedModel.deepLink = nil
+            }
+            handleURL(url: link)
+        }
+    }
+
+
+    // MARK: - Sections (one short ViewBuilder each, so the
+    // type checker never has to solve the whole page at once)
+
+    @ViewBuilder
+    private var jitLessSection: some View {
                     // MARK: JIT-less mode
                     // No "refresh certificate" row here on purpose.
                     if sharedModel.multiLCStatus != 2
@@ -288,7 +400,10 @@ struct LCSettingsView: View {
                         }
                         SettingsSectionFooter(text: "lc.settings.jitLessDesc".loc)
                     }
+    }
 
+    @ViewBuilder
+    private var jitSection: some View {
                     // MARK: JIT
                     if matchesAny(["lc.settings.JitAddress".loc,
                                    "lc.settings.JitUDID".loc,
@@ -331,6 +446,7 @@ struct LCSettingsView: View {
                                     } label: {
                                         Text("lc.settings.jitEnabler".loc)
                                     }
+                                    .pickerStyle(.menu)
                                     Spacer()
                                 }
                                 .padding(.horizontal, 14)
@@ -339,7 +455,10 @@ struct LCSettingsView: View {
                         }
                         SettingsSectionFooter(text: "lc.settings.JitDesc".loc)
                     }
+    }
 
+    @ViewBuilder
+    private var emulatorCard: some View {
                     // MARK: Default 32-bit emulator
                     if matchesTitle("lc.settings.selected32BitEmulator".loc) {
                         SettingsCard {
@@ -353,6 +472,7 @@ struct LCSettingsView: View {
                                 } label: {
                                     Text("lc.settings.selected32BitEmulator".loc)
                                 }
+                                .pickerStyle(.menu)
                                 Spacer()
                             }
                             .padding(.horizontal, 14)
@@ -360,7 +480,10 @@ struct LCSettingsView: View {
                         }
                         .padding(.top, 18)
                     }
+    }
 
+    @ViewBuilder
+    private var appSettingsCard: some View {
                     // MARK: App settings sub-page
                     if matchesTitle("lc.settings.appSettings".loc) {
                         SettingsCard {
@@ -382,7 +505,10 @@ struct LCSettingsView: View {
                         }
                         .padding(.top, 18)
                     }
+    }
 
+    @ViewBuilder
+    private var sourcesModulesCard: some View {
                     // MARK: Sources & Modules (used to be bottom tabs)
                     if sharedModel.multiLCStatus != 2
                         && matchesAny(["lc.tabView.sources".loc, "lc.tabView.tweaks".loc]) {
@@ -423,7 +549,10 @@ struct LCSettingsView: View {
                         }
                         .padding(.top, 18)
                     }
+    }
 
+    @ViewBuilder
+    private var storageDataCard: some View {
                     // MARK: Storage & data management
                     if matchesAny(["lc.settings.storageManagement".loc,
                                    "lc.settings.dataManagement".loc]) {
@@ -467,7 +596,10 @@ struct LCSettingsView: View {
                         }
                         .padding(.top, 18)
                     }
+    }
 
+    @ViewBuilder
+    private var aboutSection: some View {
                     // MARK: About
                     if matchesAny(["LiveContainer/LiveContainer", "khanhduytran0", "Huge_Black"]) {
                         SettingsSectionHeader(text: "lc.settings.about".loc)
@@ -513,7 +645,10 @@ struct LCSettingsView: View {
                         }
                         SettingsSectionFooter(text: "lc.settings.warning".loc)
                     }
+    }
 
+    @ViewBuilder
+    private var versionLabel: some View {
                     // Version label; tap 5 times for developer mode.
                     VStack {
                         Text(LCUtils.getVersionInfo())
@@ -525,7 +660,10 @@ struct LCSettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.top, 18)
                     .padding(.bottom, 8)
+    }
 
+    @ViewBuilder
+    private var developerSection: some View {
                     // MARK: Developer mode (hidden until the version label
                     // is tapped 5 times; kept exactly as in v2)
                     if sharedModel.developerMode
@@ -660,101 +798,6 @@ struct LCSettingsView: View {
                         }
                         SettingsSectionFooter(text: "lc.settings.injectLCItselfDesc".loc)
                     }
-
-                    Spacer()
-                        .frame(height: 24)
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .background(Color(UIColor.systemGroupedBackground))
-            .navigationTitle("lc.tabView.settings".loc)
-            .navigationBarTitleDisplayMode(.large)
-        }
-        .navigationViewStyle(StackNavigationViewStyle())
-        .alert("lc.common.error".loc, isPresented: $errorShow) {
-        } message: {
-            Text(errorInfo)
-        }
-        .alert("lc.common.success".loc, isPresented: $successShow) {
-        } message: {
-            Text(successInfo)
-        }
-        .alert("lc.settings.importCertificate".loc, isPresented: $certificateImportAlert.show) {
-            Button {
-                certificateImportAlert.close(result: true)
-            } label: {
-                Text("lc.common.ok".loc)
-            }
-
-            Button("lc.common.cancel".loc, role: .cancel) {
-                certificateImportAlert.close(result: false)
-            }
-        } message: {
-            Text("lc.settings.importCertificateDesc".loc)
-        }
-        .alert("lc.settings.removeCertificate".loc, isPresented: $certificateRemoveAlert.show) {
-            Button(role: .destructive) {
-                certificateRemoveAlert.close(result: true)
-            } label: {
-                Text("lc.common.ok".loc)
-            }
-
-            Button("lc.common.cancel".loc, role: .cancel) {
-                certificateRemoveAlert.close(result: false)
-            }
-        } message: {
-            Text("lc.settings.removeCertificateDesc".loc)
-        }
-        .alert("lc.settings.importCertFromBuiltinSideStore".loc, isPresented: $certificateImportFromBuiltInSideStoreAlert.show) {
-            Button {
-                certificateImportFromBuiltInSideStoreAlert.close(result: true)
-            } label: {
-                Text("lc.common.ok".loc)
-            }
-            Button("lc.common.cancel".loc, role: .cancel) {
-                certificateImportFromBuiltInSideStoreAlert.close(result: false)
-            }
-        } message: {
-            Text("lc.settings.importCertFromBuiltinSideStoreDesc".loc)
-        }
-        .betterFileImporter(isPresented: $certificateImportFileAlert.show, types: [.p12], multiple: false, callback: { fileUrls in
-            certificateImportFileAlert.close(result: fileUrls[0])
-        }, onDismiss: {
-            certificateImportFileAlert.close(result: nil)
-        })
-        .textFieldAlert(
-            isPresented: $certificateImportPasswordAlert.show,
-            title: "lc.settings.importCertificateInputPassword".loc,
-            text: $certificateImportPasswordAlert.initVal,
-            placeholder: "",
-            action: { newText in
-                certificateImportPasswordAlert.close(result: newText)
-            },
-            actionCancel: {_ in
-                certificateImportPasswordAlert.close(result: nil)
-                certificateImportPasswordAlert.show = false
-            }
-        )
-        .onAppear() {
-            refreshEnabledTweakCount()
-            if !isViewAppeared {
-                guard sharedModel.selectedTab == .settings, let link = sharedModel.deepLink else { return }
-                // A "source" link is left in place: LCSourcesView consumes it
-                // once the Sources row below pushes it.
-                if link.host != "source" {
-                    sharedModel.deepLink = nil
-                }
-                handleURL(url: link)
-                isViewAppeared = true
-            }
-        }
-        .onChange(of: sharedModel.deepLink) { link in
-            guard sharedModel.selectedTab == .settings, let link else { return }
-            if link.host != "source" {
-                sharedModel.deepLink = nil
-            }
-            handleURL(url: link)
-        }
     }
 
     func openGitHub() {

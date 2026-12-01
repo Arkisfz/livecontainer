@@ -33255,13 +33255,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Background keep-alive"
+            "value" : "Keep-alive (silent audio)"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "后台保活"
+            "value" : "保活（无声音频）"
           }
         }
       }
@@ -33272,13 +33272,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep apps running in the background after they are sent to the background. Only applies to apps with keep-alive turned on in their own settings."
+            "value" : "Keep apps running in the background with silent audio after they are sent to the background. Only applies to apps with keep-alive turned on in their own settings. Apps without an audio background mode fall back to a short background task."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "应用进入后台后继续在后台运行。只对在应用设置里开启了保活的应用生效。"
+            "value" : "应用进入后台后用无声音频继续在后台运行。只对在应用设置里开启了保活的应用生效；没有音频后台模式的应用只能用短后台任务兜底。"
           }
         }
       }
@@ -33680,13 +33680,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Background keep-alive"
+            "value" : "Keep-alive (silent audio)"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "后台保活"
+            "value" : "保活（无声音频）"
           }
         }
       }
@@ -33946,7 +33946,534 @@
         }
       }
     },
-    "lc.settings.enabledTweaksCount %lld" : {
+        "lc.multitask.collapseDockWhenMaximized" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collapse Dock When Maximized"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最大化时收起快捷栏"
+          }
+        }
+      }
+    },
+    "lc.multitask.hideDock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Dock"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏快捷栏"
+          }
+        }
+      }
+    },
+    "lc.multitask.rememberWindowPosition" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remember Window Position"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "记住窗口位置"
+          }
+        }
+      }
+    },
+    "lc.multitask.adaptiveScale" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adaptive Scale"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自适应缩放比例"
+          }
+        }
+      }
+    },
+    "lc.multitask.defaultScale" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default Scale"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认缩放比例"
+          }
+        }
+      }
+    },
+    "lc.multitask.autoCloseEnabled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-Close When Minimized"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最小化自动关"
+          }
+        }
+      }
+    },
+    "lc.multitask.autoCloseMinutes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-Close After"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动关时间"
+          }
+        }
+      }
+    },
+    "lc.multitask.minutes %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld min"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 分钟"
+          }
+        }
+      }
+    },
+    "lc.multitask.windowAndGestures" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windows & Gestures"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "窗口与手势"
+          }
+        }
+      }
+    },
+    "lc.multitask.minimizePowerSaving" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Power When Minimized"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最小化省电"
+          }
+        }
+      }
+    },
+    "lc.multitask.minimizeToBackground" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minimize to Background"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最小化进后台省电"
+          }
+        }
+      }
+    },
+    "lc.multitask.gestureControl" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gesture Control"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手势控制"
+          }
+        }
+      }
+    },
+    "lc.multitask.windowGestureFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remember window position: when an app window is closed, its size, position and fullscreen state are remembered and restored next time. Edge-gesture switches and sensitivities live in “Gesture Control”: four gestures (App Panel / Sources Panel / Switch App / Hide Dock), each with its own switch and sensitivity (low = fewer accidental triggers, high = easier to trigger)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "记住窗口位置：关掉 App 窗口时记下它的大小、位置和全屏状态，下次打开自动还原。边缘手势的开关和灵敏度都在「手势控制」里：四项手势（App 面板 / 源面板 / 切换应用 / 隐藏快捷栏）各自独立开关、各自一份灵敏度（低档更防误触、高档更好触发）。"
+          }
+        }
+      }
+    },
+    "lc.multitask.scaleFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adaptive on: the window scale is computed from the ratio of the window width to the fullscreen width, and the whole interface scales into the window; it is recomputed after resizing, maximizing or restoring. Off: new windows use the default scale. The slider in a window's title menu still adjusts each window on its own, for that time only."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自适应开：窗口缩放按窗口宽度与全屏宽度的比自动算，整个界面等比缩进窗口；改窗口大小、最大化 / 还原后会重算。关：新窗口用默认比例。窗口标题菜单里的滑杆仍可单独调每个窗口，仅当次有效。"
+          }
+        }
+      }
+    },
+    "lc.multitask.minimizeFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Minimize to background: after a window is minimized, its scene is put in the background, stopping rendering, video and timers; it is restored automatically when called back. Picture-in-Picture is unaffected. Auto-close: if a minimized window is not called back within the chosen minutes, the window is closed outright. The timer restarts once the window becomes visible again; Picture-in-Picture and keep-alive apps are exempt. With both off, the old behavior returns: minimizing only hides the view and the app keeps running in the foreground."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最小化进后台：窗口最小化后把它的场景置为后台，让它自己停渲染、停视频、停定时器，叫回台前自动恢复前台；画中画不受影响。自动关：最小化满上面选的分钟数还没叫回来就直接关窗，彻底停掉；恢复可见后重新计时，画中画和保活白名单里的 App 豁免。两条关了都回旧行为：最小化只藏视图、一直以前台跑。"
+          }
+        }
+      }
+    },
+    "lc.gesture.appPanel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Panel Gesture"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App 面板手势"
+          }
+        }
+      }
+    },
+    "lc.gesture.appPanelDesc" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag inward from the left edge (finger moves right) to open or close the App panel. Switching back to the App panel from the Sources panel is covered here too."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左边缘向内拖（手指右移）打开或关闭 App 面板；面板打开时从源面板切回 App 面板也归这项管。"
+          }
+        }
+      }
+    },
+    "lc.gesture.appPanelDescLeft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag inward from the right edge (finger moves left) to open or close the App panel. Switching back to the App panel from the Sources panel is covered here too."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右边缘向内拖（手指左移）打开或关闭 App 面板；面板打开时从源面板切回 App 面板也归这项管。"
+          }
+        }
+      }
+    },
+    "lc.gesture.sourcesPanel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sources Panel Gesture"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "源面板手势"
+          }
+        }
+      }
+    },
+    "lc.gesture.sourcesPanelDesc" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flick outward from the left edge (finger moves left) to open or close the Sources panel. Switching from the App panel to the Sources panel is covered here too."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左边缘向外弹（手指左移）打开或关闭源面板；面板打开时从 App 面板切去源面板也归这项管。"
+          }
+        }
+      }
+    },
+    "lc.gesture.sourcesPanelDescLeft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flick outward from the right edge (finger moves right) to open or close the Sources panel. Switching from the App panel to the Sources panel is covered here too."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右边缘向外弹（手指右移）打开或关闭源面板；面板打开时从 App 面板切去源面板也归这项管。"
+          }
+        }
+      }
+    },
+    "lc.gesture.switchApp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch App Gesture"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换应用手势"
+          }
+        }
+      }
+    },
+    "lc.gesture.switchAppDesc" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slide inward from the right edge for the previous app, outward for the next open app. Dragging from anywhere to the right edge switches to the next app."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右边缘向内滑切上一个、向外滑切下一个已打开的 App；任意位置起手拖到右边缘 = 下一个。"
+          }
+        }
+      }
+    },
+    "lc.gesture.switchAppDescLeft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slide inward from the left edge for the previous app, outward for the next open app. Dragging from anywhere to the left edge switches to the next app."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左边缘向内滑切上一个、向外滑切下一个已打开的 App；任意位置起手拖到左边缘 = 下一个。"
+          }
+        }
+      }
+    },
+    "lc.gesture.hideDock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Dock Gesture"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏快捷栏手势"
+          }
+        }
+      }
+    },
+    "lc.gesture.hideDockDesc" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag from anywhere to the left edge to collapse the dock."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任意位置起手拖到左边缘，收起快捷栏。"
+          }
+        }
+      }
+    },
+    "lc.gesture.hideDockDescLeft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag from anywhere to the right edge to collapse the dock."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任意位置起手拖到右边缘，收起快捷栏。"
+          }
+        }
+      }
+    },
+    "lc.gesture.sensitivity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gesture Sensitivity"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "手势灵敏度"
+          }
+        }
+      }
+    },
+    "lc.gesture.sensitivityLow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低"
+          }
+        }
+      }
+    },
+    "lc.gesture.sensitivityMedium" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medium"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中"
+          }
+        }
+      }
+    },
+    "lc.gesture.sensitivityHigh" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高"
+          }
+        }
+      }
+    },
+"lc.settings.enabledTweaksCount %lld" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

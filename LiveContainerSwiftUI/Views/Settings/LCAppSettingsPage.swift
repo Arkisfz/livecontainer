@@ -11,10 +11,11 @@
 //  refresh, and the quiet-switch / frame / signing toggles.
 //
 //  Note the keep-alive switch here is the GLOBAL switch
-//  (LCKeepAliveEnabled). It is labelled just "后台保活": this build's
-//  keep-alive uses beginBackgroundTask, not silent audio, so the
-//  label must not promise silent-audio keep-alive. The per-app
-//  switch lives in each app's own settings page, as in v2.
+//  (LCKeepAliveEnabled). It is labelled "保活（无声音频）": this
+//  build's keep-alive loops synthesised silent audio through
+//  AVAudioEngine (see TweakLoader/LCKeepAlive.m), with a
+//  beginBackgroundTask as fallback. The per-app switch lives in each
+//  app's own settings page, as in v2.
 //
 //  No proxy section: this build has no proxy feature.
 //
@@ -39,7 +40,9 @@ struct LCAppSettingsPage: View {
     @AppStorage("LCEdgeSwipeLeftHanded") var leftHandedEdgeSwipe = true
     @AppStorage("LCEdgeSwipeEnabled") var edgeSwipeEnabled = true
     // Horizontal swipe distance that counts as a switch (40-100 pt).
-    @AppStorage("LCEdgeSwipeThreshold") var edgeSwipeThreshold: Double = 60
+    // Default 80 pt = "low" sensitivity on the gesture page: fewer
+    // accidental triggers. Shared with LCMultitaskGestureView.
+    @AppStorage("LCEdgeSwipeThreshold") var edgeSwipeThreshold: Double = 80
     // Signing app opened by the top-left button (SideKite by default).
     @AppStorage("LCSigningApp", store: LCUtils.appGroupUserDefault) var signingApp: SigningAppChoice = .sideKite
     // Keychain bridge: guest apps share LiveContainer's keychain group.
@@ -72,6 +75,38 @@ struct LCAppSettingsPage: View {
             VStack(spacing: 0) {
                 SettingsSearchField(text: $searchText)
 
+                    notificationsSection
+                    appearanceSection
+                    multiLCSection
+                    multitaskingCard
+                    keepAliveCard
+                    gesturesSection
+                    signingCard
+                    keychainCard
+                    powerSavingCard
+                    autoRefreshCard
+                    appBehaviourCard
+                    strictHidingCard
+
+                Spacer()
+                    .frame(height: 24)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .background(Color(UIColor.systemGroupedBackground))
+        .navigationTitle("lc.settings.appSettings".loc)
+        .navigationBarTitleDisplayMode(.large)
+        .onAppear {
+            refreshNotificationStatus()
+        }
+    }
+
+
+    // MARK: - Sections (one short ViewBuilder each, so the
+    // type checker never has to solve the whole page at once)
+
+    @ViewBuilder
+    private var notificationsSection: some View {
                 // MARK: Notifications
                 if matchesAny(["lc.settings.notifications".loc,
                                "lc.settings.forwardGuestNotifications".loc]) {
@@ -108,7 +143,10 @@ struct LCAppSettingsPage: View {
                     .padding(.top, 18)
                     SettingsSectionFooter(text: "lc.settings.forwardGuestNotificationsDesc".loc)
                 }
+    }
 
+    @ViewBuilder
+    private var appearanceSection: some View {
                 // MARK: Appearance
                 if matchesAny(["lc.settings.dynamicColors".loc,
                                "lc.settings.darkModeIcon".loc]) {
@@ -143,7 +181,10 @@ struct LCAppSettingsPage: View {
                     }
                     SettingsSectionFooter(text: "lc.settings.dynamicColors.desc".loc)
                 }
+    }
 
+    @ViewBuilder
+    private var multiLCSection: some View {
                 // MARK: Multi-LiveContainer
                 if (store != .Unknown && store != .ADP) || LCUtils.isAppGroupAltStoreLike() {
                     if matchesAny(["lc.settings.multiLC".loc,
@@ -205,7 +246,10 @@ struct LCAppSettingsPage: View {
                         SettingsSectionFooter(text: "lc.settings.multiLCDesc".loc)
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var multitaskingCard: some View {
                 // MARK: Multitasking
                 if #available(iOS 16.1, *) {
                     if matchesTitle("lc.appBanner.multitask".loc) {
@@ -230,7 +274,10 @@ struct LCAppSettingsPage: View {
                         SettingsSectionFooter(text: "lc.settings.multitaskDesc".loc)
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var keepAliveCard: some View {
                 // MARK: Keep-alive
                 if matchesTitle("lc.settings.keepAlive".loc) {
                     SettingsCard {
@@ -246,7 +293,10 @@ struct LCAppSettingsPage: View {
                     }
                     SettingsSectionFooter(text: "lc.settings.keepAliveDesc".loc)
                 }
+    }
 
+    @ViewBuilder
+    private var gesturesSection: some View {
                 // MARK: Gestures
                 if matchesAny(["lc.settings.leftHandedGestures".loc,
                                "lc.settings.edgeSwipe".loc,
@@ -298,7 +348,10 @@ struct LCAppSettingsPage: View {
                     }
                     SettingsSectionFooter(text: "lc.settings.leftHandedGesturesDesc".loc)
                 }
+    }
 
+    @ViewBuilder
+    private var signingCard: some View {
                 // MARK: Signing app
                 if matchesTitle("lc.settings.signingApp".loc) {
                     SettingsCard {
@@ -311,13 +364,17 @@ struct LCAppSettingsPage: View {
                             } label: {
                                 Text("lc.settings.signingApp".loc)
                             }
+                            .pickerStyle(.menu)
                             Spacer()
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 7)
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var keychainCard: some View {
                 // MARK: Keychain bridge
                 if matchesTitle("lc.settings.keychainBridge".loc) {
                     SettingsCard {
@@ -334,7 +391,10 @@ struct LCAppSettingsPage: View {
                     .padding(.top, 18)
                     SettingsSectionFooter(text: "lc.settings.keychainBridgeDesc".loc)
                 }
+    }
 
+    @ViewBuilder
+    private var powerSavingCard: some View {
                 // MARK: Minimise power saving
                 if matchesTitle("lc.settings.minimizePowerSaving".loc) {
                     SettingsCard {
@@ -351,7 +411,10 @@ struct LCAppSettingsPage: View {
                     .padding(.top, 18)
                     SettingsSectionFooter(text: "lc.settings.minimizePowerSavingDesc".loc)
                 }
+    }
 
+    @ViewBuilder
+    private var autoRefreshCard: some View {
                 // MARK: Auto-refresh sources
                 if matchesTitle("lc.settings.autoRefreshSources".loc) {
                     SettingsCard {
@@ -368,7 +431,10 @@ struct LCAppSettingsPage: View {
                     .padding(.top, 18)
                     SettingsSectionFooter(text: "lc.settings.autoRefreshSourcesDesc".loc)
                 }
+    }
 
+    @ViewBuilder
+    private var appBehaviourCard: some View {
                 // MARK: App behaviour
                 if matchesAny(["lc.settings.FrameIcon".loc,
                                "lc.settings.silentSwitchApp".loc,
@@ -443,7 +509,10 @@ struct LCAppSettingsPage: View {
                         SettingsSectionFooter(text: "lc.settings.FrameIconDesc".loc)
                     }
                 }
+    }
 
+    @ViewBuilder
+    private var strictHidingCard: some View {
                 // Hidden apps: strict hiding (only when unlocked, as before).
                 if sharedModel.isHiddenAppUnlocked
                     && matchesTitle("lc.settings.strictHiding".loc) {
@@ -461,18 +530,6 @@ struct LCAppSettingsPage: View {
                     .padding(.top, 18)
                     SettingsSectionFooter(text: "lc.settings.strictHidingDesc".loc)
                 }
-
-                Spacer()
-                    .frame(height: 24)
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .background(Color(UIColor.systemGroupedBackground))
-        .navigationTitle("lc.settings.appSettings".loc)
-        .navigationBarTitleDisplayMode(.large)
-        .onAppear {
-            refreshNotificationStatus()
-        }
     }
 
     func refreshNotificationStatus() {

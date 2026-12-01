@@ -242,6 +242,22 @@
 
 - (void)closeWindow {
     _isAppTerminationRequested = true;
+    // A closed window is no longer minimised: drop its minimise
+    // records (list entry + auto-close timestamp).
+    NSString *closedBundleId = self.appSceneVC.bundleId;
+    if (closedBundleId.length > 0) {
+        NSUserDefaults *sharedDefaults = [[NSUserDefaults alloc] initWithSuiteName:[LCSharedUtils appGroupID]];
+        NSMutableArray *minimised = [[sharedDefaults arrayForKey:@"LCMinimizedAppBundlePaths"] mutableCopy];
+        if (minimised) {
+            [minimised removeObject:closedBundleId];
+            [sharedDefaults setObject:minimised forKey:@"LCMinimizedAppBundlePaths"];
+        }
+        NSMutableDictionary *minimisedAt = [[sharedDefaults dictionaryForKey:@"LCMinimizedAtTimestamps"] mutableCopy];
+        if (minimisedAt) {
+            [minimisedAt removeObjectForKey:closedBundleId];
+            [sharedDefaults setObject:minimisedAt forKey:@"LCMinimizedAtTimestamps"];
+        }
+    }
     if([_appSceneVC isAppRunning]) {
         [_appSceneVC terminate];
     } else {
@@ -272,6 +288,15 @@
                 [minimised addObject:minimisedBundleId];
                 [sharedDefaults setObject:minimised forKey:@"LCMinimizedAppBundlePaths"];
             }
+            // Minimise auto-close: record when this window was
+            // minimised, so MultitaskDockManager can close it once it
+            // has been left alone longer than the chosen time (see
+            // closeExpiredMinimizedWindows). Cleared when the window
+            // is brought back or closed.
+            NSMutableDictionary *minimisedAt = [[sharedDefaults dictionaryForKey:@"LCMinimizedAtTimestamps"] mutableCopy];
+            if (!minimisedAt) minimisedAt = [NSMutableDictionary dictionary];
+            minimisedAt[minimisedBundleId] = @([[NSDate date] timeIntervalSince1970]);
+            [sharedDefaults setObject:minimisedAt forKey:@"LCMinimizedAtTimestamps"];
         }
     }];
 }
