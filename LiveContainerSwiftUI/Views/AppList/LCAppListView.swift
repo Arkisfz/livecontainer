@@ -80,8 +80,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     @StateObject private var installUrlInput = InputHelper()
     
     @State private var jitLog = ""
-    @StateObject private var jitAlert = YesNoHelper()
-    
+    @StateObject private var jitAlert = YesNoHelper()    
     @StateObject private var runWhenMultitaskAlert = YesNoHelper()
     
     @StateObject private var generatedIconStyleSelector = AlertHelper<GeneratedIconStyle>()
@@ -91,8 +90,6 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     
     @State private var navigateTo : AnyView?
     @State private var isNavigationActive = false
-    
-    @State private var helpPresent = false
     
     @State private var customSortViewPresent = false
     
@@ -285,12 +282,6 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                         }
                     }
                 }
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("lc.appList.help".loc, systemImage: "questionmark") {
-                        helpPresent = true
-                    }
-                }
-                
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("lc.appList.openLink".loc, systemImage: "link", action: {
                         Task { await onOpenWebViewTapped() }
@@ -442,9 +433,6 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
         .fullScreenCover(isPresented: $safariViewOpened) {
             SafariView(url: $safariViewURL)
         }
-        .sheet(isPresented: $helpPresent) {
-            LCHelpView(isPresent: $helpPresent)
-        }
         .sheet(isPresented: $customSortViewPresent) {
             LCCustomSortView()
         }
@@ -562,27 +550,34 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     // when chosen in Settings. The SideStore path keeps the original
     // behaviour (launch the built-in SideStore app) and only falls back
     // to the URL scheme when SideStore is not installed as a guest app.
+    // Jump straight to the signing app: no confirmation prompt, no
+    // canOpenURL pre-check. The "not installed" hint is only shown when
+    // the open actually fails (completion handler reports false).
     private func openSigningApp() {
         if signingApp == .sideStore {
             if UserDefaults.sideStoreExist() {
                 LCUtils.openSideStore(delegate: self)
                 return
             }
-            if let url = URL(string: SigningAppChoice.sideStore.urlScheme),
-               UIApplication.shared.canOpenURL(url) {
-                UIApplication.shared.open(url)
+            guard let url = URL(string: SigningAppChoice.sideStore.urlScheme) else {
                 return
             }
-            signingAppMissingMessage = "lc.appList.sideStoreNotFound".loc
-            signingAppMissingAlert = true
+            UIApplication.shared.open(url, options: [:]) { [self] success in
+                if !success {
+                    signingAppMissingMessage = "lc.appList.sideStoreNotFound".loc
+                    signingAppMissingAlert = true
+                }
+            }
             return
         }
-        if let url = URL(string: SigningAppChoice.sideKite.urlScheme),
-           UIApplication.shared.canOpenURL(url) {
-            UIApplication.shared.open(url)
-        } else {
-            signingAppMissingMessage = "lc.appList.sideKiteNotFound".loc
-            signingAppMissingAlert = true
+        guard let url = URL(string: SigningAppChoice.sideKite.urlScheme) else {
+            return
+        }
+        UIApplication.shared.open(url, options: [:]) { [self] success in
+            if !success {
+                signingAppMissingMessage = "lc.appList.sideKiteNotFound".loc
+                signingAppMissingAlert = true
+            }
         }
     }
 

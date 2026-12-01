@@ -22,7 +22,10 @@ struct LCDataManagementView : View {
     
     @StateObject private var keyChainRemovalAlert = YesNoHelper()
     @StateObject private var tmpRemovalAlert = YesNoHelper()
-    @StateObject private var cacheRemovalAlert = YesNoHelper() 
+    @StateObject private var cacheRemovalAlert = YesNoHelper()
+
+    // Settings backup file picker (see backupSettings/restoreSettings).
+    @StateObject private var settingsRestoreFileAlert = AlertHelper<URL>()
 
     
     @State var errorShow = false
@@ -43,6 +46,43 @@ struct LCDataManagementView : View {
     var body: some View {
     
         Form {
+            // Backup & restore: the v2 settings backup/restore plus the
+            // new app-data backup (all / selected / restore). App
+            // backups only copy app data folders, never certificates
+            // or keychain contents; they land in
+            // Documents/LiveContainer-App-Backups.
+            Section {
+                Button {
+                    backupSettings()
+                } label: {
+                    Text("lc.settings.backupSettings".loc)
+                }
+                Button {
+                    Task { await restoreSettings() }
+                } label: {
+                    Text("lc.settings.restoreSettings".loc)
+                }
+                Button {
+                    Task { await backupAllApps() }
+                } label: {
+                    Text("lc.settings.backupAllApps".loc)
+                }
+                NavigationLink {
+                    LCAppBackupSelectionView()
+                } label: {
+                    Text("lc.settings.backupSelectedApps".loc)
+                }
+                NavigationLink {
+                    LCAppBackupRestoreView()
+                } label: {
+                    Text("lc.settings.restoreAppBackup".loc)
+                }
+            } header: {
+                Text("lc.settings.backupRestore".loc)
+            } footer: {
+                Text("lc.settings.backupSettingsDesc".loc)
+            }
+
             Section {
                 if sharedModel.multiLCStatus != 2 {
                     Button {
@@ -188,12 +228,65 @@ struct LCDataManagementView : View {
 } message: {
     Text("lc.settings.cleanCacheConfirm".loc) 
 }
+        .betterFileImporter(isPresented: $settingsRestoreFileAlert.show, types: [.json], multiple: false, callback: { fileUrls in
+            settingsRestoreFileAlert.close(result: fileUrls[0])
+        }, onDismiss: {
+            settingsRestoreFileAlert.close(result: nil)
+        })
 
         .onAppear {
             onAppearFunc()
         }
     }
     
+    // Settings backup / restore (see LCSettingsBackup): only the v2
+    // settings keys are exported, never certificates, keychain contents
+    // or app data. The file lands in Documents, so it shows up in the
+    // Files app (file sharing is enabled for this app).
+    func backupSettings() {
+        guard let url = LCSettingsBackup.writeBackup() else {
+            errorInfo = "lc.settings.restoreFailed".loc
+            errorShow = true
+            return
+        }
+        successInfo = "lc.settings.backupSaved %@".localizeWithFormat(url.lastPathComponent)
+        successShow = true
+    }
+
+    func restoreSettings() async {
+        guard let url = await settingsRestoreFileAlert.open() else {
+            return
+        }
+        do {
+            let applied = try LCSettingsBackup.applyBackup(from: url)
+            if applied > 0 {
+                successInfo = "lc.settings.restoreDone".loc
+                successShow = true
+            } else {
+                errorInfo = "lc.settings.restoreFailed".loc
+                errorShow = true
+            }
+        } catch {
+            errorInfo = "lc.settings.restoreFailed".loc
+            errorShow = true
+        }
+    }
+
+    func backupAllApps() async {
+        let apps = sharedModel.apps + sharedModel.hiddenApps
+        let result = LCAppBackup.backupApps(apps)
+        if result.backedUp == 0 {
+            errorInfo = "lc.settings.backupAppFailed".loc
+            errorShow = true
+        } else if result.failed.isEmpty {
+            successInfo = "lc.settings.backupAppComplete %lld".localizeWithFormat(result.backedUp)
+            successShow = true
+        } else {
+            successInfo = "lc.settings.backupAppPartial %lld %lld".localizeWithFormat(result.backedUp, result.failed.count)
+            successShow = true
+        }
+    }
+
     func onAppearFunc() {
         if !appeared {
             for app in sharedModel.apps {
