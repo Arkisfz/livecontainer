@@ -59,7 +59,7 @@ jobs:
       - name: Build LCGridLayoutBeautify tweak
         run: |
           if [ -f LCGridLayoutBeautify/LCGridLayoutBeautify.m ]; then
-            xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=15.0 -fobjc-arc -dynamiclib -framework Foundation -framework UIKit -Wl,-install_name=,@rpath/LCGridLayoutBeautify.dylib LCGridLayoutBeautify/LCGridLayoutBeautify.m -o LCGridLayoutBeautify.dylib
+            xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=15.0 -fobjc-arc -dynamiclib -framework Foundation -framework UIKit -Wl,-install_name,@rpath/LCGridLayoutBeautify.dylib LCGridLayoutBeautify/LCGridLayoutBeautify.m -o LCGridLayoutBeautify.dylib
             ls -la LCGridLayoutBeautify.dylib
           else
             echo "LCGridLayoutBeautify.m not present, skipping tweak build"
