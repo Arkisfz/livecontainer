@@ -56,6 +56,14 @@ jobs:
       - name: Prepare Dependencies
         run: |
           sh .github/prepare_dependencies.sh
+      - name: Build LCGridLayoutBeautify tweak
+        run: |
+          if [ -f LCGridLayoutBeautify/LCGridLayoutBeautify.m ]; then
+            xcrun --sdk iphoneos clang -arch arm64 -mios-version-min=15.0 -fobjc-arc -dynamiclib -framework Foundation -framework UIKit -Wl,-install_name=,@rpath/LCGridLayoutBeautify.dylib LCGridLayoutBeautify/LCGridLayoutBeautify.m -o LCGridLayoutBeautify.dylib
+            ls -la LCGridLayoutBeautify.dylib
+          else
+            echo "LCGridLayoutBeautify.m not present, skipping tweak build"
+          fi
       - name: Archive
         env:
           scheme: ${{ steps.scheme.outputs.scheme }}
@@ -84,6 +92,12 @@ jobs:
         with:
           name: ${{ env.scheme }}+SideStore.ipa
           path: ${{ env.scheme }}+SideStore.ipa
+      - name: Upload LCGridLayoutBeautify
+        uses: actions/upload-artifact@v7
+        with:
+          name: LCGridLayoutBeautify.dylib
+          path: LCGridLayoutBeautify.dylib
+          if-no-files-found: ignore
 
   release__nightly:
     name: Nightly Release
