@@ -437,24 +437,38 @@ struct LCSettingsView: View {
                                 SettingsRowDivider()
                             }
                             if matchesTitle("lc.settings.jitEnabler".loc) {
+                                // Same two-line layout as the enhanced
+                                // build: title on the first line, the
+                                // selected tool on a second line in grey,
+                                // so a long value never wraps the row.
                                 HStack(spacing: 12) {
                                     SettingsIcon(systemName: "bolt.fill", color: .orange)
-                                    Text("lc.settings.jitEnabler".loc)
-                                    Spacer()
-                                    Picker(selection: $JITEnabler) {
-                                        ForEach(JITEnablerType.allCases) { enablerType in
-                                            Text(enablerType.displayName).tag(enablerType)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("lc.settings.jitEnabler".loc)
+                                        Menu {
+                                            ForEach(JITEnablerType.allCases) { enablerType in
+                                                Button {
+                                                    JITEnabler = enablerType
+                                                } label: {
+                                                    if JITEnabler == enablerType {
+                                                        Label(enablerType.displayName, systemImage: "checkmark")
+                                                    } else {
+                                                        Text(enablerType.displayName)
+                                                    }
+                                                }
+                                            }
+                                        } label: {
+                                            HStack(spacing: 4) {
+                                                Text(JITEnabler.displayName)
+                                                    .foregroundStyle(.secondary)
+                                                    .lineLimit(1)
+                                                Image(systemName: "chevron.up.chevron.down")
+                                                    .font(.system(size: 11, weight: .semibold))
+                                                    .foregroundStyle(.secondary)
+                                            }
                                         }
-                                    } label: {
-                                        EmptyView()
                                     }
-                                    .pickerStyle(.menu)
-                                    // The value (e.g. "SideJITServer/
-                                    // JITStreamer 2.0") is too long for
-                                    // one row: keep it on a single line
-                                    // with an ellipsis instead of wrapping.
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
+                                    Spacer()
                                 }
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 7)
