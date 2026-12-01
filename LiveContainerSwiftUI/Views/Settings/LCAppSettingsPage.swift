@@ -97,6 +97,7 @@ struct LCAppSettingsPage: View {
     private var notificationsSection: some View {
                 // MARK: Notifications
                 if matchesAny(["lc.settings.notifications".loc,
+                               "lc.settings.clearNotifications".loc,
                                "lc.settings.forwardGuestNotifications".loc]) {
                     SettingsCard {
                         if matchesTitle("lc.settings.notifications".loc) {
@@ -110,6 +111,20 @@ struct LCAppSettingsPage: View {
                                     Spacer()
                                     Text(notificationAuthStatus)
                                         .foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 11)
+                            }
+                            SettingsRowDivider()
+                        }
+                        if matchesTitle("lc.settings.clearNotifications".loc) {
+                            Button {
+                                clearNotifications()
+                            } label: {
+                                HStack(spacing: 12) {
+                                    SettingsIcon(systemName: "bell.slash", color: .red)
+                                    Text("lc.settings.clearNotifications".loc)
+                                    Spacer()
                                 }
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 11)
@@ -353,8 +368,7 @@ struct LCAppSettingsPage: View {
                 if matchesAny(["lc.settings.FrameIcon".loc,
                                "lc.settings.silentSwitchApp".loc,
                                "lc.settings.silentOpenWebPage".loc,
-                               "lc.settings.dontSign".loc,
-                               "lc.settings.clearNotifications".loc]) {
+                               "lc.settings.dontSign".loc]) {
                     SettingsCard {
                         if matchesTitle("lc.settings.FrameIcon".loc) {
                             HStack(spacing: 12) {
@@ -402,20 +416,6 @@ struct LCAppSettingsPage: View {
                             }
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
-                            SettingsRowDivider()
-                        }
-                        if matchesTitle("lc.settings.clearNotifications".loc) {
-                            Button {
-                                clearNotifications()
-                            } label: {
-                                HStack(spacing: 12) {
-                                    SettingsIcon(systemName: "bell.slash", color: .red)
-                                    Text("lc.settings.clearNotifications".loc)
-                                    Spacer()
-                                }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 11)
-                            }
                         }
                     }
                     .padding(.top, 18)
