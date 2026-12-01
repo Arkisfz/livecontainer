@@ -31,7 +31,13 @@ static NSUserDefaults *lcKeepAliveSharedDefaults(void) {
     static NSUserDefaults *defaults = nil;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        defaults = [[NSUserDefaults alloc] initWithSuiteName:[LCSharedUtils appGroupID]];
+        // NOTE: use NSClassFromString, never [LCSharedUtils ...] directly.
+        // LCSharedUtils lives in LiveContainerShared.framework, which
+        // TweakLoader.dylib does not link; a direct reference fails the
+        // link with "Undefined symbols _OBJC_CLASS_$_LCSharedUtils"
+        // (this is why the v2 build failed). At runtime the class is
+        // present in the guest process, so the string lookup works.
+        defaults = [[NSUserDefaults alloc] initWithSuiteName:[NSClassFromString(@"LCSharedUtils") appGroupID]];
     });
     return defaults;
 }

@@ -18,7 +18,13 @@ static void UNHooksInit(void) {
     // Global "forward guest app notifications" switch in Settings
     // (on by default). When the user turns it off, guest notifications
     // are left alone entirely.
-    NSUserDefaults *sharedDefaults = [[NSUserDefaults alloc] initWithSuiteName:[LCSharedUtils appGroupID]];
+    // NOTE: use NSClassFromString, never [LCSharedUtils ...] directly.
+    // LCSharedUtils lives in LiveContainerShared.framework, which
+    // TweakLoader.dylib does not link; a direct reference fails the
+    // link with "Undefined symbols _OBJC_CLASS_$_LCSharedUtils"
+    // (this is why the v2 build failed). At runtime the class is
+    // present in the guest process, so the string lookup works.
+    NSUserDefaults *sharedDefaults = [[NSUserDefaults alloc] initWithSuiteName:[NSClassFromString(@"LCSharedUtils") appGroupID]];
     if ([sharedDefaults objectForKey:@"LCForwardGuestNotifications"] != nil &&
         ![sharedDefaults boolForKey:@"LCForwardGuestNotifications"]) return;
     if([NSUserDefaults.guestAppInfo[@"fixLocalNotification"] boolValue] || NSUserDefaults.isSideStore) {
