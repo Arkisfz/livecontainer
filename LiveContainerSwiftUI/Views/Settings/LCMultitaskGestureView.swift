@@ -197,15 +197,16 @@ struct LCMultitaskGestureView: View {
     private func sensitivityRow(selection: Binding<String>) -> some View {
         HStack(spacing: 12) {
             SettingsIcon(systemName: "slider.horizontal.3", color: .gray)
+            Text("lc.gesture.sensitivity".loc)
+            Spacer()
             Picker(selection: selection) {
                 Text("lc.gesture.sensitivityLow".loc).tag("low")
                 Text("lc.gesture.sensitivityMedium".loc).tag("medium")
                 Text("lc.gesture.sensitivityHigh".loc).tag("high")
             } label: {
-                Text("lc.gesture.sensitivity".loc)
+                EmptyView()
             }
             .pickerStyle(.menu)
-            Spacer()
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 7)

@@ -103,14 +103,15 @@ struct LCMultitaskSettingView: View {
                     && matchesTitle("lc.settings.multitaskMode".loc) {
                     HStack(spacing: 12) {
                         SettingsIcon(systemName: "rectangle.on.rectangle", color: .blue)
+                        Text("lc.settings.multitaskMode".loc)
+                        Spacer()
                         Picker(selection: $multitaskMode) {
                             Text("lc.settings.multitaskMode.virtualWindow".loc).tag(MultitaskMode.virtualWindow)
                             Text("lc.settings.multitaskMode.nativeWindow".loc).tag(MultitaskMode.nativeWindow)
                         } label: {
-                            Text("lc.settings.multitaskMode".loc)
+                            EmptyView()
                         }
                         .pickerStyle(.menu)
-                        Spacer()
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
@@ -298,16 +299,17 @@ struct LCMultitaskSettingView: View {
                 if matchesTitle("lc.multitask.autoCloseMinutes".loc) {
                     HStack(spacing: 12) {
                         SettingsIcon(systemName: "clock.fill", color: .orange)
+                        Text("lc.multitask.autoCloseMinutes".loc)
+                        Spacer()
                         Picker(selection: $autoCloseMinutes) {
                             ForEach([10.0, 30.0, 60.0], id: \.self) { minutes in
                                 Text("lc.multitask.minutes %lld".localizeWithFormat(Int(minutes)))
                                     .tag(minutes)
                             }
                         } label: {
-                            Text("lc.multitask.autoCloseMinutes".loc)
+                            EmptyView()
                         }
                         .pickerStyle(.menu)
-                        Spacer()
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)

@@ -439,15 +439,16 @@ struct LCSettingsView: View {
                             if matchesTitle("lc.settings.jitEnabler".loc) {
                                 HStack(spacing: 12) {
                                     SettingsIcon(systemName: "bolt.fill", color: .orange)
+                                    Text("lc.settings.jitEnabler".loc)
+                                    Spacer()
                                     Picker(selection: $JITEnabler) {
                                         ForEach(JITEnablerType.allCases) { enablerType in
                                             Text(enablerType.displayName).tag(enablerType)
                                         }
                                     } label: {
-                                        Text("lc.settings.jitEnabler".loc)
+                                        EmptyView()
                                     }
                                     .pickerStyle(.menu)
-                                    Spacer()
                                 }
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 7)
@@ -464,16 +465,17 @@ struct LCSettingsView: View {
                         SettingsCard {
                             HStack(spacing: 12) {
                                 SettingsIcon(systemName: "cpu", color: .purple)
+                                Text("lc.settings.selected32BitEmulator".loc)
+                                Spacer()
                                 Picker(selection: $selected32BitEmulator) {
+                                    Text("lc.common.none".loc).tag("")
                                     ForEach(sharedModel.arm32EmuApps, id: \.self) { app in
-                                        Text("lc.common.none".loc).tag("")
                                         Text(app.appInfo.displayName()).tag(app.appInfo.relativeBundlePath!)
                                     }
                                 } label: {
-                                    Text("lc.settings.selected32BitEmulator".loc)
+                                    EmptyView()
                                 }
                                 .pickerStyle(.menu)
-                                Spacer()
                             }
                             .padding(.horizontal, 14)
                             .padding(.vertical, 7)

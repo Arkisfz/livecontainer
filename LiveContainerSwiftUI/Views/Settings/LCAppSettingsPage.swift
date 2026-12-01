@@ -290,15 +290,16 @@ struct LCAppSettingsPage: View {
                     SettingsCard {
                         HStack(spacing: 12) {
                             SettingsIcon(systemName: "signature", color: .orange)
+                            Text("lc.settings.signingApp".loc)
+                            Spacer()
                             Picker(selection: $signingApp) {
                                 ForEach(SigningAppChoice.allCases, id: \.self) { choice in
                                     Text(choice.displayName).tag(choice)
                                 }
                             } label: {
-                                Text("lc.settings.signingApp".loc)
+                                EmptyView()
                             }
                             .pickerStyle(.menu)
-                            Spacer()
                         }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 7)
