@@ -23,25 +23,16 @@ struct LCTabView: View {
     
     var body: some View {
         TabView(selection: $sharedModel.selectedTab) {
-            if DataManager.shared.model.multiLCStatus != 2 {
-                LCSourcesView()
-                    .tabItem {
-                        Label("lc.tabView.sources".loc, systemImage: "books.vertical")
-                    }
-                    .tag(LCTabIdentifier.sources)
-            }
+            // Only Apps and Settings stay in the bottom tab bar. Sources and
+            // Tweaks are rarely used, so they moved into Settings as rows
+            // (see LCSettingsView); their tab items were removed here, but
+            // the views themselves are unchanged. Icons below are the
+            // original ones.
             LCAppListView()
                 .tabItem {
                     Label("lc.tabView.apps".loc, systemImage: "square.stack.3d.up.fill")
                 }
                 .tag(LCTabIdentifier.apps)
-            if DataManager.shared.model.multiLCStatus != 2 {
-                LCTweaksView()
-                    .tabItem{
-                        Label("lc.tabView.tweaks".loc, systemImage: "wrench.and.screwdriver")
-                    }
-                    .tag(LCTabIdentifier.tweaks)
-            }
             
             LCSettingsView()
                 .tabItem {
@@ -135,7 +126,9 @@ struct LCTabView: View {
             case "certificate":
                 sharedModel.selectedTab = .settings
             case "source":
-                sharedModel.selectedTab = .sources
+                // Sources no longer has a tab; land on Settings, whose
+                // Sources row opens the sources page (see LCSettingsView).
+                sharedModel.selectedTab = .settings
             default:
                 return
             }

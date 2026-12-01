@@ -80,6 +80,11 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     
     @AppStorage("LCMultitaskMode", store: LCUtils.appGroupUserDefault) var multitaskMode: MultitaskMode = .virtualWindow
     @AppStorage("darkModeIcon", store: LCUtils.appGroupUserDefault) private var darkModeIcon = false
+    // Edge-swipe app switching (see handleEdgeSwipe below). Mirrored for
+    // left-handed use by default; the toggle lives in Settings.
+    @AppStorage("LCEdgeSwipeLeftHanded") private var leftHandedEdgeSwipe = true
+    @State private var edgeSwipeLockedUntil = Date.distantPast
+    @State private var edgeSwipeLastAppBundlePath: String?
     
     @State private var isViewAppeared = false
     
@@ -122,7 +127,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     
     var body: some View {
         NavigationView {
-            ScrollView {
+            GeometryReader { proxy in
+                ScrollView {
                 NavigationLink(
                     destination: navigateTo,
                     isActive: $isNavigationActive,
@@ -205,6 +211,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             }
             .navigationBarProgressBar(show:$installprogressVisible, progress: $installProgressPercentage)
             .coordinateSpace(name: "scroll")
+            .simultaneousGesture(edgeSwipeGesture(width: proxy.size.width))
             .onAppear {
                 if !didAppear {
                     onAppear()
@@ -283,6 +290,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                         Label("Sort by", systemImage: "line.3.horizontal.decrease.circle")
                     }
                 }
+            }
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
@@ -492,6 +500,79 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             app.delegate = self
         }
         didAppear = true
+    }
+
+    // MARK: - Edge-swipe app switching
+    //
+    // First version, written from scratch for this upstream-based build.
+    // It replaces the behaviour the enhanced build provided through its
+    // CZFEdgeGesture code (global edge-swipe recognizers with a latch and a
+    // sensitivity setting). No enhanced-build code or binary was copied:
+    // the CZF implementation was never available as source, only its
+    // behaviour was observed.
+    //
+    // Rules (agreed for this build):
+    // - Left-handed mirror by default (LCEdgeSwipeLeftHanded, toggled in
+    //   Settings): left edge swiped right = next app, right edge swiped
+    //   left = previous app. With the toggle off, the original direction
+    //   applies (left edge = previous, right edge = next).
+    // - Up/down gestures are untouched; this only handles horizontal swipes.
+    // - Only swipes starting within ~20 pt of the left/right screen edge
+    //   count. A swipe starting in the middle of the app list/grid is
+    //   ignored, so it can never trigger a switch by accident — that was
+    //   the "flash once, then overshoot" bug in the enhanced build, where
+    //   the grid's own scroll gesture and the host's global swipe
+    //   recognizer fired at the same time.
+    // - One swipe switches exactly one app. After a switch the gesture is
+    //   locked for 0.35 s, so a single long drag cannot switch twice.
+    // - The switch cycles through the apps currently shown in the list
+    //   (filteredApps, so an active search narrows the cycle) and launches
+    //   the next/previous one through the existing runApp path, i.e. the
+    //   same path as tapping an app banner. Upstream exposes no list of
+    //   already-running multitask windows to SwiftUI, so this version does
+    //   not switch between running windows; wiring it to the Dock's
+    //   running apps is a follow-up, not part of this first version.
+    private func edgeSwipeGesture(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 24)
+            .onEnded { value in
+                handleEdgeSwipe(value, width: width)
+            }
+    }
+
+    private func handleEdgeSwipe(_ value: DragGesture.Value, width: CGFloat) {
+        guard Date.now >= edgeSwipeLockedUntil else { return }
+        let startX = value.startLocation.x
+        let translation = value.translation
+        // Predominantly horizontal, and far enough to be a deliberate swipe.
+        guard abs(translation.width) > 60,
+              abs(translation.width) > abs(translation.height) * 1.5 else { return }
+        let fromLeftEdge = startX <= 20
+        let fromRightEdge = startX >= width - 20
+        guard fromLeftEdge || fromRightEdge else { return }
+        // Only inward swipes count: left edge goes right, right edge goes left.
+        let swipedRight = translation.width > 0
+        guard (fromLeftEdge && swipedRight) || (fromRightEdge && !swipedRight) else { return }
+        let goNext = leftHandedEdgeSwipe ? fromLeftEdge : fromRightEdge
+        edgeSwipeLockedUntil = Date.now.addingTimeInterval(0.35)
+        switchToAdjacentApp(next: goNext)
+    }
+
+    private func switchToAdjacentApp(next: Bool) {
+        let apps = filteredApps
+        guard apps.count > 1 else { return }
+        let currentIndex = edgeSwipeLastAppBundlePath.flatMap { last in
+            apps.firstIndex(where: { $0.appInfo.relativeBundlePath == last })
+        }
+        let targetIndex: Int
+        if let currentIndex {
+            targetIndex = next ? (currentIndex + 1) % apps.count : (currentIndex - 1 + apps.count) % apps.count
+        } else {
+            targetIndex = next ? 0 : apps.count - 1
+        }
+        let target = apps[targetIndex]
+        guard let bundlePath = target.appInfo.relativeBundlePath else { return }
+        edgeSwipeLastAppBundlePath = bundlePath
+        Task { await launchAppWithBundleId(bundleId: bundlePath, container: nil) }
     }
     
     

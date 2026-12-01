@@ -495,73 +495,89 @@ struct LCSourcesView: View {
     
     @State private var isViewAppeared = false
     
-    var body: some View {
-        NavigationView {
-            Group {
-                if viewModel.sources.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "link.badge.plus")
-                            .font(.system(size: 48))
-                            .foregroundColor(.secondary)
-                        Text("lc.sources.empty".loc)
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 16) {
-                            ForEach(viewModel.sources, id: \.id) { item in
-                                let apps = filteredApps(for: item)
-                                AltStoreSourceSectionView(
-                                    item: item,
-                                    filteredApps: apps,
-                                    isFiltering: isFiltering,
-                                    isExpanded: expandedSources.contains(item.id),
-                                    onRefresh: { Task { await viewModel.refreshSource(item) } },
-                                    onInstall: install(app:),
-                                    onRemove: { sourcePendingRemoval = item },
-                                    toggleExpanded: { toggleExpansion(for: item.id) }
-                                )
-                                .padding(.horizontal)
-                                .animation(.easeInOut, value: apps.count)
-                            }
-                            
-                            if totalFilteredAppCount == 0 {
-                                VStack(spacing: 8) {
-                                    Text("lc.sources.section.noApps".loc)
-                                        .foregroundStyle(.gray)
-                                        .multilineTextAlignment(.center)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .frame(minHeight: 160, alignment: .center)
-                                .padding(.horizontal)
-                            }
-                        }
-                        .padding(.vertical)
-                    }
+    // Set to true when this page is pushed from Settings. Settings already
+    // provides a NavigationView, so the page must not create a second one
+    // (a nested NavigationView would hide the back button to Settings).
+    // The list, toolbar and search behaviour are unchanged.
+    var isEmbeddedInSettings = false
+
+    private var sourcesContent: some View {
+        Group {
+            if viewModel.sources.isEmpty {
+                VStack(spacing: 12) {
+                    Image(systemName: "link.badge.plus")
+                        .font(.system(size: 48))
+                        .foregroundColor(.secondary)
+                    Text("lc.sources.empty".loc)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
                 }
-            }
-            .navigationTitle("lc.tabView.sources".loc)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if viewModel.isRefreshingAll {
-                        ProgressView()
-                    } else {
-                        Button("lc.sources.refreshAll".loc, systemImage: "arrow.clockwise") {
-                            Task { await viewModel.refreshAllSources() }
+                .padding()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 16) {
+                        ForEach(viewModel.sources, id: \.id) { item in
+                            let apps = filteredApps(for: item)
+                            AltStoreSourceSectionView(
+                                item: item,
+                                filteredApps: apps,
+                                isFiltering: isFiltering,
+                                isExpanded: expandedSources.contains(item.id),
+                                onRefresh: { Task { await viewModel.refreshSource(item) } },
+                                onInstall: install(app:),
+                                onRemove: { sourcePendingRemoval = item },
+                                toggleExpanded: { toggleExpansion(for: item.id) }
+                            )
+                            .padding(.horizontal)
+                            .animation(.easeInOut, value: apps.count)
+                        }
+
+                        if totalFilteredAppCount == 0 {
+                            VStack(spacing: 8) {
+                                Text("lc.sources.section.noApps".loc)
+                                    .foregroundStyle(.gray)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(minHeight: 160, alignment: .center)
+                            .padding(.horizontal)
                         }
                     }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("lc.sources.addSource".loc, systemImage: "plus") {
-                        isManagingSources = true
-                    }
+                    .padding(.vertical)
                 }
             }
         }
-        .navigationViewStyle(StackNavigationViewStyle())
+        .navigationTitle("lc.tabView.sources".loc)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                if viewModel.isRefreshingAll {
+                    ProgressView()
+                } else {
+                    Button("lc.sources.refreshAll".loc, systemImage: "arrow.clockwise") {
+                        Task { await viewModel.refreshAllSources() }
+                    }
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("lc.sources.addSource".loc, systemImage: "plus") {
+                    isManagingSources = true
+                }
+            }
+        }
+    }
+
+    var body: some View {
+        Group {
+            if isEmbeddedInSettings {
+                sourcesContent
+            } else {
+                NavigationView {
+                    sourcesContent
+                }
+                .navigationViewStyle(StackNavigationViewStyle())
+            }
+        }
         .alert("lc.common.error".loc, isPresented: Binding<Bool>(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } })
@@ -613,12 +629,12 @@ struct LCSourcesView: View {
         .searchable(text: $searchContext.query, placement: .navigationBarDrawer(displayMode: .always))
 
         .onAppear {
-            if sharedModel.selectedTab == .sources {
+            if isEmbeddedInSettings || sharedModel.selectedTab == .sources {
                 viewModel.loadSourcesIfNeeded()
             }
             expandedSources = []
             if !isViewAppeared {
-                guard sharedModel.selectedTab == .sources, let link = sharedModel.deepLink else { return }
+                guard isEmbeddedInSettings || sharedModel.selectedTab == .sources, let link = sharedModel.deepLink else { return }
                 sharedModel.deepLink = nil
                 handleURL(url: link)
                 isViewAppeared = true
@@ -634,7 +650,7 @@ struct LCSourcesView: View {
             expandedSources = expandedSources.intersection(newSet)
         }
         .onChange(of: sharedModel.deepLink) { link in
-            guard sharedModel.selectedTab == .sources, let link else { return }
+            guard isEmbeddedInSettings || sharedModel.selectedTab == .sources, let link else { return }
             sharedModel.deepLink = nil
             handleURL(url: link)
         }
@@ -722,7 +738,9 @@ struct LCSourcesView: View {
                     }
                 }
                 if let sourceUrl {
-                    DataManager.shared.model.selectedTab = .sources
+                    if !isEmbeddedInSettings {
+                        DataManager.shared.model.selectedTab = .sources
+                    }
                     Task { await handleAddSource(sourceUrl) }
                 }
             }

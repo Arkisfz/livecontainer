@@ -53,6 +53,9 @@ struct LCSettingsView: View {
     @AppStorage("LCStrictHiding", store: LCUtils.appGroupUserDefault) var strictHiding = false
     @AppStorage("dynamicColors", store: LCUtils.appGroupUserDefault) var dynamicColors = true
     @AppStorage("darkModeIcon", store: LCUtils.appGroupUserDefault) var darkModeIcon = false
+    // Edge-swipe app switching (see LCAppListView): on by default, and
+    // mirrored for left-handed use. Up/down gestures are unaffected.
+    @AppStorage("LCEdgeSwipeLeftHanded") var leftHandedEdgeSwipe = true
     
     @AppStorage("LCSideJITServerAddress", store: LCUtils.appGroupUserDefault) var sideJITServerAddress : String = ""
     @AppStorage("LCDeviceUDID", store: LCUtils.appGroupUserDefault) var deviceUDID: String = ""
@@ -71,6 +74,12 @@ struct LCSettingsView: View {
     @EnvironmentObject private var sharedModel : SharedModel
     
     @State private var isViewAppeared = false
+    // Pushes the Sources page for a "source" deep link (Sources has no tab
+    // any more, so the link lands on Settings first).
+    @State private var showSourcesPage = false
+    // Number shown next to the Modules row; same definition as the Modules
+    // page (entries in the tweak folder without the ".disabled" suffix).
+    @State private var enabledTweakCount = 0
     
     let storeName = LCUtils.getStoreName()
     
@@ -157,6 +166,33 @@ struct LCSettingsView: View {
                     } footer: {
                         Text("lc.settings.multitaskDesc".loc)
                     }
+                }
+
+                // Sources and Modules used to be bottom tabs. They are rarely
+                // used, so they moved here. Icons and destinations are the
+                // original ones; only the entry point changed.
+                if sharedModel.multiLCStatus != 2 {
+                    Section {
+                        NavigationLink(destination: LCSourcesView(isEmbeddedInSettings: true), isActive: $showSourcesPage) {
+                            Label("lc.tabView.sources".loc, systemImage: "books.vertical")
+                        }
+                        NavigationLink(destination: LCTweaksView(isEmbeddedInSettings: true)) {
+                            HStack {
+                                Label("lc.tabView.tweaks".loc, systemImage: "wrench.and.screwdriver")
+                                Spacer()
+                                Text("lc.settings.enabledTweaksCount %lld".localizeWithFormat(enabledTweakCount))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+
+                Section {
+                    Toggle(isOn: $leftHandedEdgeSwipe) {
+                        Text("lc.settings.leftHandedGestures".loc)
+                    }
+                } footer: {
+                    Text("lc.settings.leftHandedGesturesDesc".loc)
                 }
                 
                 Section {
@@ -445,16 +481,23 @@ struct LCSettingsView: View {
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .onAppear() {
+            refreshEnabledTweakCount()
             if !isViewAppeared {
                 guard sharedModel.selectedTab == .settings, let link = sharedModel.deepLink else { return }
-                sharedModel.deepLink = nil
+                // A "source" link is left in place: LCSourcesView consumes it
+                // once the Sources row below pushes it.
+                if link.host != "source" {
+                    sharedModel.deepLink = nil
+                }
                 handleURL(url: link)
                 isViewAppeared = true
             }
         }
         .onChange(of: sharedModel.deepLink) { link in
             guard sharedModel.selectedTab == .settings, let link else { return }
-            sharedModel.deepLink = nil
+            if link.host != "source" {
+                sharedModel.deepLink = nil
+            }
             handleURL(url: link)
         }
     }
@@ -699,7 +742,26 @@ struct LCSettingsView: View {
         }
     }
     
+    func refreshEnabledTweakCount() {
+        // Same definition as the Modules page: every entry in the tweak
+        // folder that is not suffixed ".disabled". TweakLoader.dylib counts
+        // too, because the Modules page lists it as enabled.
+        let fm = FileManager.default
+        guard let names = try? fm.contentsOfDirectory(atPath: LCPath.tweakPath.path) else {
+            enabledTweakCount = 0
+            return
+        }
+        enabledTweakCount = names.filter { !$0.hasSuffix(LCTweakItem.disabledSuffix) }.count
+    }
+
     func handleURL(url: URL) {
+        if url.host == "source" {
+            // Sources has no tab any more. Open its row; the link stays in
+            // sharedModel.deepLink so LCSourcesView can consume it and add
+            // the source (see the .onAppear/.onChange guards above).
+            showSourcesPage = true
+            return
+        }
         if url.host == "certificate" {
             if let components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
                 let queryItems = components.queryItems?.reduce(into: [String: String]()) { $0[$1.name.lowercased()] = $1.value } ?? [:]

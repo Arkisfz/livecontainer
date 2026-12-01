@@ -21698,6 +21698,23 @@
         }
       }
     },
+    "lc.settings.enabledTweaksCount %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld enabled"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个已启用"
+          }
+        }
+      }
+    },
     "lc.settings.error.certNotImported" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -23874,6 +23891,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "預設全螢幕多任務視窗"
+          }
+        }
+      }
+    },
+    "lc.settings.leftHandedGestures" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left-handed gestures"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左手手势"
+          }
+        }
+      }
+    },
+    "lc.settings.leftHandedGesturesDesc" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mirror left/right edge swipes: swipe in from the left edge for the next app, from the right edge for the previous app. Up/down gestures are unchanged. Only swipes starting within about 20 pt of the screen edge switch apps."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左右手势镜像：从左边缘滑入切换到下一个 App，从右边缘滑入切换到上一个 App。上下手势不变；只有从屏幕边缘约 20pt 以内起手的滑动才会切换 App。"
           }
         }
       }

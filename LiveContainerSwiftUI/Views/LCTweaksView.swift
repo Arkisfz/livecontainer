@@ -392,11 +392,20 @@ struct LCTweakFolderView : View {
 }
 
 struct LCTweaksView: View {
-    var body: some View {
-        NavigationView {
-            LCTweakFolderView(baseUrl: LCPath.tweakPath, isRoot: true)
-        }
-        .navigationViewStyle(StackNavigationViewStyle())
+    // Set to true when this page is pushed from Settings. Settings already
+    // provides a NavigationView, so the page must not create a second one
+    // (a nested NavigationView would hide the back button to Settings).
+    // The folder list itself is unchanged.
+    var isEmbeddedInSettings = false
 
+    var body: some View {
+        if isEmbeddedInSettings {
+            LCTweakFolderView(baseUrl: LCPath.tweakPath, isRoot: true)
+        } else {
+            NavigationView {
+                LCTweakFolderView(baseUrl: LCPath.tweakPath, isRoot: true)
+            }
+            .navigationViewStyle(StackNavigationViewStyle())
+        }
     }
 }
