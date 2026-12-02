@@ -5,11 +5,13 @@
 //  Central edge-gesture manager (step 1 of the gesture rebuild,
 //  retuned in v10 from the REA reverse-engineering report on the
 //  enhanced build — see rea-enhanced-analysis.md §9).
-//  Owns ONE UIPanGestureRecognizer on the key window and judges
-//  every edge gesture twice: live, while the finger is still moving
-//  (state .changed), and again at the end (state .ended, with the
-//  larger, more conservative end classifier). One swipe fires at
-//  most once (liveFired latch + 0.35 s lock).
+//  Owns one UIPanGestureRecognizer per normal-level window (v12:
+//  the key window alone missed touches inside guest apps, which
+//  live in their own window layer) and judges every edge gesture
+//  twice: live, while the finger is still moving (state .changed),
+//  and again at the end (state .ended, with the larger, more
+//  conservative end classifier). One swipe fires at most once
+//  (liveFired latch + 0.35 s lock).
 //
 //  Why a plain pan, not UIScreenEdgePanGestureRecognizer: the
 //  Sources-panel outward flick can never trigger an edge-pan
@@ -121,8 +123,12 @@ import UIKit
 
     // MARK: - State
 
-    private var panRecognizer: UIPanGestureRecognizer?
-    private weak var installedWindow: UIWindow?
+    /// One pan recognizer per normal-level window (v12). The key
+    /// window alone missed touches inside guest apps, which live in
+    /// their own window layer — a recognizer only sees touches in
+    /// its own window. Keyed by window; stale entries are pruned in
+    /// installIfNeeded (a dismissed window leaves every scene).
+    private var installedRecognizers: [UIWindow: UIPanGestureRecognizer] = [:]
     private var lockedUntil = Date.distantPast
     private var gestureStartPoint: CGPoint = .zero
     /// Set when the live (.changed) path already fired an action
@@ -150,6 +156,13 @@ import UIKit
             selector: #selector(windowDidBecomeKey(_:)),
             name: UIWindow.didBecomeKeyNotification,
             object: nil)
+        // A newly appearing window (e.g. a guest app's own window)
+        // also needs a recognizer — same re-install path.
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(windowDidBecomeKey(_:)),
+            name: UIWindow.didBecomeVisibleNotification,
+            object: nil)
     }
 
     // MARK: - Install
@@ -170,38 +183,48 @@ import UIKit
         return mode == .virtualWindow
     }
 
-    /// Installs the single pan recognizer on the key window.
+    /// Installs one pan recognizer on every normal-level window.
     /// Idempotent; safe to call repeatedly and from any thread.
     /// Called from MultitaskDockManager.init (the same timing the
-    /// Dock itself appears) and again whenever the key window changes.
-    /// Virtual-window mode only; native-window scene switching is a
-    /// later step.
+    /// Dock itself appears), again whenever the key window changes,
+    /// and whenever a window becomes visible. Windows that left
+    /// every scene are pruned. Virtual-window mode only;
+    /// native-window scene switching is a later step.
     @objc func installIfNeeded() {
         guard Thread.isMainThread else {
             DispatchQueue.main.async { [weak self] in self?.installIfNeeded() }
             return
         }
         guard isVirtualWindowMode else { return }
-        guard let window = keyWindow else { return }
-        if installedWindow === window, panRecognizer != nil { return }
-        uninstall()
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
-        pan.cancelsTouchesInView = false
-        // One finger only: a three-finger drag belongs to the future
-        // minimize gesture, not to app switching.
-        pan.maximumNumberOfTouches = 1
-        pan.delegate = self
-        window.addGestureRecognizer(pan)
-        panRecognizer = pan
-        installedWindow = window
+        let windows = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .filter { $0.windowLevel == .normal }
+        // Prune recognizers for windows that are gone (collect the
+        // keys first: removing from a dictionary while iterating it
+        // is a runtime trap).
+        for window in installedRecognizers.keys.filter({ !windows.contains($0) }) {
+            if let recognizer = installedRecognizers.removeValue(forKey: window) {
+                window.removeGestureRecognizer(recognizer)
+            }
+        }
+        for window in windows where installedRecognizers[window] == nil {
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+            pan.cancelsTouchesInView = false
+            // One finger only: a three-finger drag belongs to the future
+            // minimize gesture, not to app switching.
+            pan.maximumNumberOfTouches = 1
+            pan.delegate = self
+            window.addGestureRecognizer(pan)
+            installedRecognizers[window] = pan
+        }
     }
 
     private func uninstall() {
-        if let pan = panRecognizer, let window = installedWindow {
-            window.removeGestureRecognizer(pan)
+        for (window, recognizer) in installedRecognizers {
+            window.removeGestureRecognizer(recognizer)
         }
-        panRecognizer = nil
-        installedWindow = nil
+        installedRecognizers.removeAll()
     }
 
     @objc private func windowDidBecomeKey(_ note: Notification) {
@@ -277,6 +300,54 @@ import UIKit
         LCUtils.appGroupUserDefault.bool(forKey: "LCPanelGestureSources")
     }
 
+    // MARK: - Diagnostics (v12)
+
+    /// Log file for edge-gesture judgments (Documents/LCEdgeGesture.log).
+    /// Only edge-zone touches and gesture judgments are logged, never
+    /// every touch — read it after a failed swipe to see which step
+    /// rejected it (shouldReceive reason, band, switch no-op, ...).
+    private static let logFileName = "LCEdgeGesture.log"
+    /// Past this size the log is wiped and restarted, so it cannot
+    /// grow without bound.
+    private static let logMaxBytes: UInt64 = 100 * 1024
+
+    private static let logDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss.SSS"
+        return formatter
+    }()
+
+    /// Appends one timestamped line to the log. Main thread only —
+    /// all gesture callbacks run there, and DateFormatter is not
+    /// thread-safe. Cheap and few: called only for edge-zone
+    /// rejections, gesture judgments, and switch no-ops.
+    private func log(_ message: String) {
+        guard Thread.isMainThread else { return }
+        let fileManager = FileManager.default
+        guard let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let url = documents.appendingPathComponent(Self.logFileName)
+        if let attributes = try? fileManager.attributesOfItem(atPath: url.path),
+           let size = (attributes[.size] as? NSNumber)?.uint64Value, size > Self.logMaxBytes {
+            try? fileManager.removeItem(at: url)
+        }
+        let line = "[\(Self.logDateFormatter.string(from: Date()))] \(message)\n"
+        guard let data = line.data(using: .utf8) else { return }
+        if fileManager.fileExists(atPath: url.path) {
+            if let handle = try? FileHandle(forWritingTo: url) {
+                defer { try? handle.close() }
+                _ = try? handle.seekToEnd()
+                try? handle.write(contentsOf: data)
+            }
+        } else {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    /// Short "(x,y)" point for log lines.
+    private func pointString(_ point: CGPoint) -> String {
+        "(\(Int(point.x)),\(Int(point.y)))"
+    }
+
     // MARK: - Gesture judging
 
     /// The gesture the swipe resolved to, if any.
@@ -288,11 +359,14 @@ import UIKit
     }
 
     @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
-        guard let window = installedWindow else { return }
+        // The window is the recognizer's own window — with one
+        // recognizer per window there is no single installedWindow.
+        guard let window = recognizer.view as? UIWindow else { return }
         switch recognizer.state {
         case .began:
             gestureStartPoint = recognizer.location(in: window)
             liveFired = false
+            log("began start=\(pointString(gestureStartPoint)) zone=\(verticalZone) leftHanded=\(leftHanded) switch=\(switchAppEnabled) panelApp=\(appPanelGestureEnabled)")
         case .changed:
             handlePanLive(recognizer, in: window)
         case .ended:
@@ -326,6 +400,7 @@ import UIKit
                                            velocity: recognizer.velocity(in: window),
                                            width: width, live: true) else { return }
         liveFired = true
+        log("live action=\(action) dx=\(Int(dx)) dy=\(Int(dy))")
         perform(action)
     }
 
@@ -342,17 +417,22 @@ import UIKit
         let height = window.bounds.height
         let dx = end.x - start.x
         let dy = end.y - start.y
-        guard isInsideVerticalBand(y: start.y, height: height) else { return }
+        guard isInsideVerticalBand(y: start.y, height: height) else {
+            log("ended outside-band start=\(pointString(start)) zone=\(verticalZone)")
+            return
+        }
         if let action = evaluateGesture(start: start, end: end, dx: dx, dy: dy,
                                         velocity: recognizer.velocity(in: window),
                                         width: width, live: false) {
+            log("ended action=\(action) dx=\(Int(dx)) dy=\(Int(dy))")
             perform(action)
             return
         }
+        log("ended action=nil start=\(pointString(start)) end=\(pointString(end)) dx=\(Int(dx)) dy=\(Int(dy))")
         // No gesture matched: Dock slide-back fallback, but never
         // while a panel is open (panel priority).
         if !LCPanelManager.shared.isOpen {
-            revealHiddenDockIfNeeded(start: start, dx: dx)
+            revealHiddenDockIfNeeded(start: start, dx: dx, in: window)
         }
     }
 
@@ -507,13 +587,12 @@ import UIKit
     /// The Dock's old slide-back: when the Dock is hidden, an inward
     /// swipe from either edge (travel past the Dock's 30 pt threshold)
     /// reveals it. Only runs when no switch gesture matched.
-    private func revealHiddenDockIfNeeded(start: CGPoint, dx: CGFloat) {
+    private func revealHiddenDockIfNeeded(start: CGPoint, dx: CGFloat, in window: UIWindow) {
         // MultitaskDockManager is iOS 16+ only (deployment target is
         // iOS 15): on iOS 15 the Dock slide-back simply does not happen.
         guard #available(iOS 16.0, *) else { return }
         let dock = MultitaskDockManager.shared
         guard dock.isDockHidden else { return }
-        guard let window = installedWindow else { return }
         let width = window.bounds.width
         let zone = Self.edgeZone
         let fromLeftEdge = start.x <= zone
@@ -549,21 +628,32 @@ import UIKit
         // Panel priority (enhanced): while a panel is open, the
         // switch gesture does nothing. (evaluateGesture already
         // enforces this; the guard here is defence in depth.)
-        guard !LCPanelManager.shared.isOpen else { return }
+        guard !LCPanelManager.shared.isOpen else {
+            log("switch NO-OP panel-open")
+            return
+        }
         // One swipe = one switch (0.35 s lock). The lock lives here so
         // it only gates switching, never the Dock slide-back fallback.
-        guard Date() >= lockedUntil else { return }
+        guard Date() >= lockedUntil else {
+            log("switch NO-OP locked")
+            return
+        }
         let dock = MultitaskDockManager.shared
         let apps = dock.apps
         // No window at all: nothing to do.
-        guard !apps.isEmpty else { return }
+        guard !apps.isEmpty else {
+            log("switch NO-OP no-apps")
+            return
+        }
         // Exactly one app open (enhanced): the switch gesture
         // minimizes it when it is the frontmost window, and brings
         // it forward when it is not.
         if apps.count == 1 {
             let single = apps[0]
+            let currentUUID = currentWindowUUID()
+            log("switch 1-app currentUUID=\(currentUUID ?? "nil") single=\(single.appUUID)")
             lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
-            if currentWindowUUID() == single.appUUID {
+            if currentUUID == single.appUUID {
                 minimizeWindow(uuid: single.appUUID)
             } else {
                 _ = dock.bringMultitaskViewToFront(uuid: single.appUUID)
@@ -571,6 +661,7 @@ import UIKit
             return
         }
         let currentUUID = currentWindowUUID() ?? lastSwitchedUUID ?? apps.last?.appUUID
+        log("switch currentUUID=\(currentUUID ?? "nil") apps=\(apps.count) next=\(next)")
         let currentIndex = currentUUID.flatMap { uuid in
             apps.firstIndex(where: { $0.appUUID == uuid })
         } ?? (apps.count - 1)
@@ -580,7 +671,10 @@ import UIKit
         let target = apps[targetIndex]
         // Already on it (can happen when the fallback resolved to the
         // current window): do nothing instead of re-animating it.
-        guard target.appUUID != currentUUID else { return }
+        guard target.appUUID != currentUUID else {
+            log("switch NO-OP target==current uuid=\(target.appUUID)")
+            return
+        }
         lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
         lastSwitchedUUID = target.appUUID
         // Switching apps closes an open panel, so it does not linger
@@ -595,8 +689,15 @@ import UIKit
     private func minimizeWindow(uuid: String) {
         guard #available(iOS 16.0, *) else { return }
         let dock = MultitaskDockManager.shared
-        guard let app = dock.apps.first(where: { $0.appUUID == uuid }),
-              let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController else { return }
+        guard let app = dock.apps.first(where: { $0.appUUID == uuid }) else {
+            log("minimize FAILED no-app uuid=\(uuid)")
+            return
+        }
+        guard let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController else {
+            log("minimize FAILED no-delegate uuid=\(uuid) viewNil=\(app.view == nil)")
+            return
+        }
+        log("minimize called uuid=\(uuid)")
         vc.minimizeWindow()
     }
 
@@ -606,9 +707,10 @@ import UIKit
     /// `gestureRecognizer:shouldReceive:` (rea report §2.2).
     /// Decides whether this recognizer should even track a touch:
     /// 1. The recognizer must sit on a UIWindow (ours always does;
-    ///    the check is defensive). A single recognizer on the key
+    ///    the check is defensive). One recognizer per normal-level
     ///    window covers both the app-list layer and the guest-app
-    ///    layer.
+    ///    layer (v12: the key window alone missed touches inside
+    ///    guest apps, which live in their own window layer).
     /// 2. UIControl protection: a touch on a button/control in the
     ///    middle of the screen (44 pt from either edge) belongs to
     ///    the control, not to the edge gesture; only touches on
@@ -620,16 +722,38 @@ import UIKit
     ///    is ignored entirely (same check as the judging path).
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldReceive touch: UITouch) -> Bool {
-        guard let window = gestureRecognizer.view as? UIWindow else { return false }
+        guard let window = gestureRecognizer.view as? UIWindow else {
+            // v12 diagnostics: no location to check the edge zone
+            // against, and this should never happen — log it always.
+            let viewName = gestureRecognizer.view.map { String(describing: type(of: $0)) } ?? "nil"
+            log("shouldReceive REJECT not-a-window view=\(viewName)")
+            return false
+        }
         let location = touch.location(in: window)
+        let width = window.bounds.width
+        // Only edge-zone touches are logged: a mid-screen tap being
+        // rejected is normal and would flood the log.
+        let inEdgeZone = location.x <= Self.edgeZone || location.x >= width - Self.edgeZone
+        let viewName = touch.view.map { String(describing: type(of: $0)) } ?? "nil"
         if touchesControl(touch.view) {
-            let width = window.bounds.width
             if location.x >= Self.edgeZone && location.x <= width - Self.edgeZone {
+                // Control-in-middle can never reject an edge-zone
+                // touch (x is in the middle by definition), so it is
+                // not logged — the log only covers edge-zone
+                // rejections, and this branch cannot fire for them.
                 return false
             }
         }
-        if touchesSliderOrProgress(touch.view) { return false }
+        if touchesSliderOrProgress(touch.view) {
+            if inEdgeZone {
+                log("shouldReceive REJECT slider-or-progress at=\(pointString(location)) view=\(viewName)")
+            }
+            return false
+        }
         if !isInsideVerticalBand(y: location.y, height: window.bounds.height) {
+            if inEdgeZone {
+                log("shouldReceive REJECT outside-band at=\(pointString(location)) zone=\(verticalZone) view=\(viewName)")
+            }
             return false
         }
         return true

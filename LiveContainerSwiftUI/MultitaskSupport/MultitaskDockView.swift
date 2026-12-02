@@ -180,16 +180,6 @@ class AppInfoProvider {
         static let maxHeightRatioOfAvailableArea: CGFloat = 0.85
         
         // MARK: - Animation & Interaction
-        static var dockHiddenOffset: CGFloat {
-            get {
-                let ans = LCUtils.appGroupUserDefault.double(forKey: "LCDockWidth")
-                if ans != 0 {
-                    return ans * 2 / 3
-                } else {
-                    return 50
-                }
-            }
-        }
         static var hideGestureThreshold: CGFloat {
             get {
                 let ans = LCUtils.appGroupUserDefault.double(forKey: "LCDockWidth")
@@ -422,7 +412,12 @@ class AppInfoProvider {
             }
             
             if isDockHidden {
-                ans += Constants.dockHiddenOffset
+                // v12: hide means FULLY off-screen (the whole dock
+                // width), not a 50-60 pt peek. The old dockHiddenOffset
+                // (LCDockWidth*2/3, or 50) left a 30-40 pt strip
+                // visible, so the 隐藏快捷栏 switch looked fake.
+                // The edge-swipe slide-back still brings it back.
+                ans += dockWidth
             }
         } else {
             ans = 0
@@ -430,7 +425,8 @@ class AppInfoProvider {
                 ans += safeInsets.left
             }
             if isDockHidden {
-                ans -= Constants.dockHiddenOffset
+                // v12: fully off-screen (see the right-side branch).
+                ans -= dockWidth
             }
         }
         

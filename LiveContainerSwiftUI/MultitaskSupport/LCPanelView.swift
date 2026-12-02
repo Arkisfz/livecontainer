@@ -19,10 +19,13 @@
 //    unwired for now (see the v10 handover note).
 //
 //  The panel lives in a UIHostingController added to the key window,
-//  the same pattern as MultitaskDockManager.hostingController. It
-//  stays mounted once created: when closed the backdrop does not
-//  intercept touches and the drawer sits off-screen, so taps pass
-//  through to the app underneath.
+//  the same pattern as MultitaskDockManager.hostingController.
+//  v12: the hosting view is HIDDEN while the panel is closed (it
+//  used to stay mounted and visible, and its full-window view
+//  swallowed the taps meant for the app list underneath — the
+//  "grid goes dead after the first right swipe" bug). It is
+//  unhidden on open and hidden again 0.35 s after close, once the
+//  slide-out animation has finished.
 //
 //  NOTE: the enhanced version has no source — this is a
 //  re-implementation of its behaviour and layout from the binary
@@ -52,12 +55,23 @@ final class LCPanelManager: ObservableObject {
 
     func openPanel(_ page: LCPanelPage) {
         guard ensureHostingController() else { return }
+        // Unhide before animating in (closePanel hides the view
+        // 0.35 s after closing, so it is hidden here on a re-open).
+        hostingController?.view.isHidden = false
         withAnimation(.easeOut(duration: 0.25)) { openPage = page }
     }
 
     func closePanel() {
         guard openPage != nil else { return }
         withAnimation(.easeOut(duration: 0.25)) { openPage = nil }
+        // Hide the hosting view once the 0.25 s slide-out animation
+        // has finished, so its full-window view cannot swallow
+        // touches meant for the app underneath. A re-open inside
+        // the delay must not hide the view again.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self, self.openPage == nil else { return }
+            self.hostingController?.view.isHidden = true
+        }
     }
 
     func togglePanel(_ page: LCPanelPage) {
@@ -87,6 +101,9 @@ final class LCPanelManager: ObservableObject {
         guard let keyWindow = Self.keyWindow else { return false }
         let controller = UIHostingController(rootView: AnyView(LCPanelRootView()))
         controller.view.backgroundColor = .clear
+        // Starts hidden: openPanel unhides it. A visible-but-empty
+        // hosting view would sit over the app list and eat taps.
+        controller.view.isHidden = true
         controller.view.frame = keyWindow.bounds
         controller.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         keyWindow.addSubview(controller.view)
@@ -120,16 +137,25 @@ struct LCPanelRootView: View {
     /// slides out (openPage is already nil by then).
     @State private var lastPage: LCPanelPage = .app
     /// Whether the full app list is expanded (AllAppsButtonView).
-    @State private var showAllApps = false
+    /// v12: expanded by default — the panel used to open mostly
+    /// empty, with the list hidden behind the button.
+    @State private var showAllApps = true
     /// Live drag offset while the grabber is being dragged.
     @State private var dragOffset: CGFloat = 0
 
+    /// Floating-card insets (v12, bead-style): the drawer no longer
+    /// runs full height — it floats below the status bar / Dynamic
+    /// Island (and the app-list top pills) and above the home
+    /// indicator, like the bead plugin's drawer.
+    private static let topInset: CGFloat = 64
+    private static let bottomInset: CGFloat = 34
+
     private var panelAlignment: Alignment {
-        leftHanded ? .trailing : .leading
+        Alignment(horizontal: leftHanded ? .trailing : .leading, vertical: .top)
     }
 
     private func drawerWidth(size: CGSize) -> CGFloat {
-        min(340, size.width * 0.85)
+        min(320, size.width * 0.82)
     }
 
     private func drawerOffset(size: CGSize) -> CGFloat {
@@ -147,6 +173,8 @@ struct LCPanelRootView: View {
                     .onTapGesture { manager.closePanel() }
                     .allowsHitTesting(manager.openPage != nil)
                 drawer(page: manager.openPage ?? lastPage, size: geo.size)
+                    .padding(.top, Self.topInset)
+                    .padding(.bottom, Self.bottomInset)
                     .offset(x: drawerOffset(size: geo.size))
             }
         }
@@ -180,8 +208,14 @@ struct LCPanelRootView: View {
         // content (padding outside the frame would push the drawer
         // off the bottom of the screen).
         .padding(.bottom, 24)
-        .frame(width: drawerWidth(size: size), height: size.height)
+        // Floating card (v12): height capped so the drawer sits
+        // between the top/bottom insets; the ScrollView inside
+        // appPageContent scrolls within the capped height.
+        .frame(width: drawerWidth(size: size),
+               maxHeight: size.height - Self.topInset - Self.bottomInset)
         .background(Color(UIColor.systemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+        .shadow(color: .black.opacity(0.25), radius: 16, x: 0, y: 6)
     }
 
     /// Drag the grabber toward the panel edge to dismiss the drawer.
