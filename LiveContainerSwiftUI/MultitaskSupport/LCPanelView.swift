@@ -344,17 +344,21 @@ struct LCPanelRootView: View {
         }
     }
 
-    /// Closes one window through MultitaskDockManager's own close
-    /// entry (DecoratedAppSceneViewController.closeWindow:
-    /// terminates the app scene and removes the window).
+    /// Closes one window through the window's own close entry
+    /// (DecoratedAppSceneViewController.closeWindow: terminates the
+    /// app scene and removes the window). MultitaskDockManager has
+    /// no closeWindow method — the v14 build failed on that call.
     private func closeWindow(app: DockAppModel) {
-        dockManager.closeWindow(appUUID: app.appUUID)
+        if let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController {
+            vc.closeWindow()
+        }
     }
 
     /// Closes every open window through the same close entry.
     private func closeAllWindows() {
-        for app in runningApps {
-            dockManager.closeWindow(appUUID: app.appUUID)
+        let apps = runningApps
+        for app in apps {
+            closeWindow(app: app)
         }
     }
 
