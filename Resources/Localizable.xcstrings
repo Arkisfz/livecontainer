@@ -34037,13 +34037,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mirror left and right edge-swipe directions for left-handed use. Up and down gestures are unchanged."
+            "value" : "Mirror left and right edge-swipe directions for left-handed use. Up and down gestures are unchanged. This mirrors the enhanced build's default mapping (left = panels, right = switching); the enhanced build itself has no left-handed mode."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "左右边缘滑动的方向按左手习惯镜像，上下手势不变。"
+            "value" : "左右边缘滑动的方向按左手习惯镜像，上下手势不变。这是对增强版默认方向（左=面板、右=切换）的镜像，增强版本身没有左手模式。"
           }
         }
       }
@@ -34326,13 +34326,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag inward from the left edge (finger moves right) to open or close the App panel. Switching back to the App panel from the Sources panel is covered here too."
+            "value" : "Drag inward from the left edge (finger moves right) to open or close the App panel. Triggers after 30 pt of travel. Sensitivity scales the trigger distance: Low ×1.5 (harder to trigger), Medium ×1.0, High ×0.75 (easier to trigger). Switching back to the App panel from the Sources panel is covered here too."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "左边缘向内拖（手指右移）打开或关闭 App 面板；面板打开时从源面板切回 App 面板也归这项管。"
+            "value" : "左边缘向内拖（手指右移）打开或关闭 App 面板，滑动 30pt 后触发。灵敏度按比例缩放触发距离：低 ×1.5（更难触发）、中 ×1.0、高 ×0.75（更容易触发）。面板打开时从源面板切回 App 面板也归这项管。"
           }
         }
       }
@@ -34343,13 +34343,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag inward from the right edge (finger moves left) to open or close the App panel. Switching back to the App panel from the Sources panel is covered here too."
+            "value" : "Drag inward from the right edge (finger moves left) to open or close the App panel. Triggers after 30 pt of travel. Sensitivity scales the trigger distance: Low ×1.5 (harder to trigger), Medium ×1.0, High ×0.75 (easier to trigger). Switching back to the App panel from the Sources panel is covered here too."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "右边缘向内拖（手指左移）打开或关闭 App 面板；面板打开时从源面板切回 App 面板也归这项管。"
+            "value" : "右边缘向内拖（手指左移）打开或关闭 App 面板，滑动 30pt 后触发。灵敏度按比例缩放触发距离：低 ×1.5（更难触发）、中 ×1.0、高 ×0.75（更容易触发）。面板打开时从源面板切回 App 面板也归这项管。"
           }
         }
       }
@@ -34377,13 +34377,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Flick outward from the left edge (finger moves left) to open or close the Sources panel. Switching from the App panel to the Sources panel is covered here too."
+            "value" : "Flick outward from the left edge (finger moves left) to open or close the Sources panel. Triggers after 6 pt of travel, or a fast flick over 300 pt/s. Switching from the App panel to the Sources panel is covered here too."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "左边缘向外弹（手指左移）打开或关闭源面板；面板打开时从 App 面板切去源面板也归这项管。"
+            "value" : "左边缘向外弹（手指左移）打开或关闭源面板，滑动 6pt 或快速甩出（速度超过 300pt/s）即触发。面板打开时从 App 面板切去源面板也归这项管。"
           }
         }
       }
@@ -34394,13 +34394,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Flick outward from the right edge (finger moves right) to open or close the Sources panel. Switching from the App panel to the Sources panel is covered here too."
+            "value" : "Flick outward from the right edge (finger moves right) to open or close the Sources panel. Triggers after 6 pt of travel, or a fast flick over 300 pt/s. Switching from the App panel to the Sources panel is covered here too."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "右边缘向外弹（手指右移）打开或关闭源面板；面板打开时从 App 面板切去源面板也归这项管。"
+            "value" : "右边缘向外弹（手指右移）打开或关闭源面板，滑动 6pt 或快速甩出（速度超过 300pt/s）即触发。面板打开时从 App 面板切去源面板也归这项管。"
           }
         }
       }
@@ -34428,13 +34428,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Slide inward from the right edge for the previous app, outward for the next open app. Dragging from anywhere to the right edge switches to the next app."
+            "value" : "Slide inward from the right edge for the previous app (24 pt of travel), outward for the next open app (6 pt); a fast flick also triggers. Dragging from anywhere to the right edge switches to the next app (over 50 pt of travel, landing within 30 pt of the edge). With only one app open, the switch gesture minimizes it instead. Sensitivity scales the trigger distance: Low ×1.5 (harder to trigger), Medium ×1.0, High ×0.75 (easier to trigger)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "右边缘向内滑切上一个、向外滑切下一个已打开的 App；任意位置起手拖到右边缘 = 下一个。"
+            "value" : "右边缘向内滑切上一个（滑动 24pt）、向外滑切下一个已打开的 App（滑动 6pt），快速甩出也会触发；任意位置起手拖到右边缘 = 下一个（滑动超过 50pt、落点距边缘 30pt 内）。只开一个 App 时，切换手势改为把它最小化。灵敏度按比例缩放触发距离：低 ×1.5（更难触发）、中 ×1.0、高 ×0.75（更容易触发）。"
           }
         }
       }
@@ -34445,13 +34445,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Slide inward from the left edge for the previous app, outward for the next open app. Dragging from anywhere to the left edge switches to the next app."
+            "value" : "Slide inward from the left edge for the previous app (24 pt of travel), outward for the next open app (6 pt); a fast flick also triggers. Dragging from anywhere to the left edge switches to the next app (over 50 pt of travel, landing within 30 pt of the edge). With only one app open, the switch gesture minimizes it instead. Sensitivity scales the trigger distance: Low ×1.5 (harder to trigger), Medium ×1.0, High ×0.75 (easier to trigger)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "左边缘向内滑切上一个、向外滑切下一个已打开的 App；任意位置起手拖到左边缘 = 下一个。"
+            "value" : "左边缘向内滑切上一个（滑动 24pt）、向外滑切下一个已打开的 App（滑动 6pt），快速甩出也会触发；任意位置起手拖到左边缘 = 下一个（滑动超过 50pt、落点距边缘 30pt 内）。只开一个 App 时，切换手势改为把它最小化。灵敏度按比例缩放触发距离：低 ×1.5（更难触发）、中 ×1.0、高 ×0.75（更容易触发）。"
           }
         }
       }
@@ -34615,13 +34615,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Middle"
+            "value" : "Middle-Lower"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "中部"
+            "value" : "中下部"
           }
         }
       }
@@ -34649,13 +34649,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only swipes starting inside this vertical band along the edge count. Applies to all edge gestures."
+            "value" : "Only swipes starting inside this vertical band along the edge count. Applies to all edge gestures. Middle-Lower (55%–93% of screen height, default) matches the enhanced build's fixed band; Lower Half is the narrower 70%–90% band. This setting is our own — the enhanced build has no trigger-zone setting."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "只有从这个竖直区域内开始的边缘滑动才生效，适用于全部边缘手势。"
+            "value" : "只有从这个竖直区域内开始的边缘滑动才生效，适用于全部边缘手势。中下部（屏幕高度 55%–93%，默认）与增强版写死的区域一致；下半部是更窄的 70%–90% 区域。这个设置是我们自己的，增强版没有反应区域设置。"
           }
         }
       }

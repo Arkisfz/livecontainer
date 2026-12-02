@@ -13,8 +13,10 @@
 //  - czfPanelDragged: / YPanelGrabber: drag the handle to dismiss
 //  - czfAppPanelBottomInset: bottom inset of the panel
 //  - SourcesPanelView: the Sources page, hosted in the same drawer
-//  - Opened from the Dock (czfOpenAppPanelFromDock in the enhanced
-//    build) and from the edge gestures
+//  - Opened from the edge gestures. The enhanced build also has
+//    a Dock entry (czfOpenAppPanelFromDock), but our Dock has no
+//    button for it — adding one is a UI decision, so it is left
+//    unwired for now (see the v10 handover note).
 //
 //  The panel lives in a UIHostingController added to the key window,
 //  the same pattern as MultitaskDockManager.hostingController. It
@@ -42,6 +44,12 @@ final class LCPanelManager: ObservableObject {
 
     var isOpen: Bool { openPage != nil }
 
+    /// Panel-toggle debounce (enhanced: 0.4 s, rea report §2.5).
+    /// Guards togglePanel only — the gesture entry point — so taps
+    /// on the backdrop / close button / running apps stay instant.
+    private var lastToggleAt = Date.distantPast
+    private static let toggleDebounce: TimeInterval = 0.4
+
     func openPanel(_ page: LCPanelPage) {
         guard ensureHostingController() else { return }
         withAnimation(.easeOut(duration: 0.25)) { openPage = page }
@@ -53,6 +61,11 @@ final class LCPanelManager: ObservableObject {
     }
 
     func togglePanel(_ page: LCPanelPage) {
+        // 0.4 s debounce (enhanced) + medium haptic on every
+        // gesture-driven panel toggle.
+        guard Date().timeIntervalSince(lastToggleAt) >= Self.toggleDebounce else { return }
+        lastToggleAt = Date()
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         if openPage == page {
             closePanel()
         } else {

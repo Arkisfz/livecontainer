@@ -5,22 +5,33 @@
 //  The "Gesture Control" sub-page of the multitask settings, in the
 //  same card style as the settings pages. Four independent edge
 //  gestures, each with its own switch. Sensitivity is a three-level
-//  menu (low / medium / high), NOT a slider:
+//  menu (low / medium / high), NOT a slider. Since v10 it REALLY
+//  scales the trigger distances (rea report §6.3: the enhanced
+//  build's own sensitivity menu is a fake — its engine never reads
+//  the stored value; ours does):
 //
-//    low    = 80 pt of travel (hardest to trigger by accident)
-//    medium = 60 pt
-//    high   = 40 pt (easiest to trigger)
+//    low    = trigger distances x1.5 (hardest to trigger)
+//    medium = trigger distances x1.0 (the enhanced build's values)
+//    high   = trigger distances x0.75 (easiest to trigger)
+//
+//  The live trigger distances (before scaling) come from the
+//  enhanced build: switch inward 24 pt / outward 6 pt, App-panel
+//  inward 30 pt, Sources outward 6 pt or a flick over 300 pt/s;
+//  the end classifier uses 44 / 8 / 44 / 3-or-8 pt. The edge zone
+//  is 44 pt; the vertical trigger band defaults to y 55%-93%.
 //
 //  All four directions follow the left-handed mirror: with
 //  "left-handed gestures" on, every left/right direction below is
 //  swapped, and the footnotes switch to the left-handed wording.
+//  The mirror is OUR OWN — the enhanced build has no left-handed
+//  mode; its default (left = panels, right = switching) is what
+//  we mirror.
 //
-//  Wiring: only "Switch App" is wired to behaviour — its switch is
-//  the v2 edge-swipe master switch (LCEdgeSwipeEnabled) and its
-//  sensitivity is the v2 threshold (LCEdgeSwipeThreshold, shared
-//  with the sensitivity slider on the App Settings page). App Panel,
-//  Sources Panel and Hide Dock only store their settings for now;
-//  their behaviour is a later step.
+//  Wiring (v10): all four gestures are wired — Switch App,
+//  App Panel, Sources Panel (each with its own switch and
+//  sensitivity) and the Dock slide-back fallback. The enhanced
+//  build's "drag to edge = hide Dock" gesture stays removed:
+//  Zoe chose the direct hide switch only (v5).
 //
 
 import SwiftUI
