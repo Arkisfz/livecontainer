@@ -44,7 +44,7 @@
 //    20 pt from the edge), same sensitivity scaling.
 //  - Horizontal dominance: live 0.9 (1.5 when moving outward),
 //    end 0.8 inward / 0.4 outward.
-//  - Touch filtering (shouldReceiveTouch:): the recognizer must
+//  - Touch filtering (shouldReceive:): the recognizer must
 //    sit on a UIWindow; a touch on a UIControl in the middle of
 //    the screen (44 pt from either edge) belongs to the control;
 //    touches on sliders / scrubbers / seek bars / progress views
@@ -312,7 +312,7 @@ import UIKit
         let dx = current.x - start.x
         let dy = current.y - start.y
         // Must start inside the vertical trigger band, or the swipe
-        // is ignored entirely (also checked in shouldReceiveTouch:;
+        // is ignored entirely (also checked in shouldReceive:;
         // kept here as a safety net).
         guard isInsideVerticalBand(y: start.y, height: height) else { return }
         guard let action = evaluateGesture(start: start, end: current, dx: dx, dy: dy,
@@ -590,7 +590,7 @@ import UIKit
     // MARK: - UIGestureRecognizerDelegate
 
     /// Touch filtering, copied from the enhanced build's
-    /// `gestureRecognizer:shouldReceiveTouch:` (rea report §2.2).
+    /// `gestureRecognizer:shouldReceive:` (rea report §2.2).
     /// Decides whether this recognizer should even track a touch:
     /// 1. The recognizer must sit on a UIWindow (ours always does;
     ///    the check is defensive). A single recognizer on the key
@@ -606,7 +606,7 @@ import UIKit
     /// 4. Vertical trigger band: a touch starting outside the band
     ///    is ignored entirely (same check as the judging path).
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldReceiveTouch touch: UITouch) -> Bool {
+                           shouldReceive touch: UITouch) -> Bool {
         guard let window = gestureRecognizer.view as? UIWindow else { return false }
         let location = touch.location(in: window)
         if touchesControl(touch.view) {
