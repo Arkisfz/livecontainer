@@ -34660,6 +34660,40 @@
         }
       }
     },
+    "lc.gesture.builtInGestures" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Built-in Gestures"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内置手势"
+          }
+        }
+      }
+    },
+    "lc.gesture.builtInGesturesDesc" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When off, all built-in edge gestures are disabled (switch apps, App panel, Sources panel, Dock slide-back) and the edge is left to the bead plugin. Turn it off while the bead plugin is installed; turn it back on after removing the bead."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭后，全部内置边缘手势都会停用（切换应用、App 面板、源面板、Dock 滑回），边缘交给微珠插件。装了微珠时建议关闭；卸载微珠后再打开。"
+          }
+        }
+      }
+    },
     "lc.panel.pinned" : {
       "extractionState" : "manual",
       "localizations" : {

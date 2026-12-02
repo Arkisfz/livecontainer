@@ -20,6 +20,7 @@ enum LCSettingsBackup {
     private static let boolKeysStandard: [String] = [
         "LCEdgeSwipeLeftHanded",
         "LCEdgeSwipeEnabled",
+        "LCEdgeGesturesEnabled",
         "LCAutoRefreshSources",
     ]
     private static let boolKeysAppGroup: [String] = [

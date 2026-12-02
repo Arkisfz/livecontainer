@@ -41,6 +41,12 @@ struct LCMultitaskGestureView: View {
     // follows this switch (same key as the App Settings page).
     @AppStorage("LCEdgeSwipeLeftHanded") var leftHanded = true
 
+    // Master switch (v13, bead-plugin conflict): when OFF, all
+    // built-in edge gestures are disabled and the edge belongs to
+    // the bead plugin. The three switches below stay as finer
+    // controls while this is ON.
+    @AppStorage("LCEdgeGesturesEnabled") var builtInGesturesEnabled = true
+
     // Switch App: wired to the v2 edge swipe (master switch +
     // threshold, shared with the App Settings page).
     @AppStorage("LCEdgeSwipeEnabled") var switchAppEnabled = true
@@ -110,6 +116,7 @@ struct LCMultitaskGestureView: View {
             VStack(spacing: 0) {
                 SettingsSearchField(text: $searchText)
 
+                masterToggleSection
                 directionSection
                 triggerZoneSection
                 appPanelSection
@@ -127,6 +134,31 @@ struct LCMultitaskGestureView: View {
     }
 
     // MARK: - Sections (one short ViewBuilder each)
+
+    @ViewBuilder
+    private var masterToggleSection: some View {
+        if matchesTitle("lc.gesture.builtInGestures".loc) {
+            SettingsCard {
+                HStack(spacing: 12) {
+                    SettingsIcon(systemName: "hand.draw", color: .blue)
+                    Text("lc.gesture.builtInGestures".loc)
+                    Spacer()
+                    Toggle("", isOn: $builtInGesturesEnabled)
+                        .labelsHidden()
+                        .onChange(of: builtInGesturesEnabled) { _ in
+                            // v13: apply the master switch immediately —
+                            // installIfNeeded uninstalls every recognizer
+                            // when off, re-installs them when on.
+                            LCEdgeGestureManager.shared.installIfNeeded()
+                        }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+            }
+            .padding(.top, 18)
+            SettingsSectionFooter(text: "lc.gesture.builtInGesturesDesc".loc)
+        }
+    }
 
     @ViewBuilder
     private var directionSection: some View {

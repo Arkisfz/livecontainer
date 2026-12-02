@@ -153,6 +153,15 @@ class AppInfoProvider {
     /// in is not re-hidden by unrelated settings changes.
     private var lastAppliedHideDock: Bool?
 
+    /// v13 smoothness: last isCollapsed / dockWidth values seen by
+    /// userDefaultsDidChange. Together with lastAppliedHideDock they
+    /// are the only three Dock-relevant values — userDefaultsDidChange
+    /// returns early unless one of them really changed, so unrelated
+    /// App Group writes (launch keys, minimize timestamps, backup
+    /// restores) no longer re-render the Dock.
+    private var lastAppliedCollapsed: Bool?
+    private var lastAppliedDockWidth: CGFloat?
+
     @objc public var windowHostingView = VirtualWindowsHostView()
     internal var hostingController: UIHostingController<AnyView>?
 
@@ -339,11 +348,24 @@ class AppInfoProvider {
     
     @objc private func userDefaultsDidChange() {
         DispatchQueue.main.async {
+            // v13 smoothness: App Group writes are frequent (5-6 keys
+            // per guest-app launch, 2 per minimize/restore), and every
+            // one used to toggle settingsChanged + recompute the Dock
+            // frame — the Dock visibly re-animated 5-6 times per
+            // launch. Only a real change of a Dock-relevant value
+            // continues; unrelated writes return here.
+            let hideDock = self.hideDockSetting
+            let collapsed = self.isCollapsed
+            let width = self.dockWidth
+            guard hideDock != self.lastAppliedHideDock
+                || collapsed != self.lastAppliedCollapsed
+                || width != self.lastAppliedDockWidth else { return }
+            self.lastAppliedCollapsed = collapsed
+            self.lastAppliedDockWidth = width
             self.settingsChanged.toggle()
             // 隐藏快捷栏: only a real change of the LCHideDock value
             // re-applies it, so a dock the user swiped back in is not
             // re-hidden by unrelated settings changes.
-            let hideDock = self.hideDockSetting
             if self.lastAppliedHideDock != hideDock {
                 self.lastAppliedHideDock = hideDock
                 self.isDockHidden = hideDock

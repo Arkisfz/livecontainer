@@ -534,6 +534,19 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             Self.didAutoRefreshSourcesThisLaunch = true
             AltStoreSourcesViewModel().loadSourcesIfNeeded()
         }
+        // v13 smoothness: warm the icon cache off the main thread.
+        // iconIsDarkIcon does disk I/O / IconServices rendering the
+        // first time per app; without this, the first draw of each
+        // row pays that cost on the main thread (up to 13 icons on
+        // the first screen). The array is snapshotted on the main
+        // thread so the detached task never iterates a mutating list.
+        let apps = sharedModel.apps
+        Task.detached {
+            for app in apps {
+                _ = app.appInfo.iconIsDarkIcon(false)
+                _ = app.appInfo.iconIsDarkIcon(true)
+            }
+        }
     }
 
     // MARK: - Signing app (top-left button)

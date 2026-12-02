@@ -82,6 +82,9 @@ import UIKit
     // MARK: - Settings keys
 
     private static let switchEnabledKey = "LCEdgeSwipeEnabled"
+    /// Master switch (v13): when OFF, all built-in edge gestures
+    /// are disabled — see edgeGesturesEnabled.
+    private static let masterEnabledKey = "LCEdgeGesturesEnabled"
     private static let switchThresholdKey = "LCEdgeSwipeThreshold"
     private static let leftHandedKey = "LCEdgeSwipeLeftHanded"
     private static let verticalZoneKey = "LCEdgeSwipeVerticalZone"
@@ -195,6 +198,11 @@ import UIKit
             DispatchQueue.main.async { [weak self] in self?.installIfNeeded() }
             return
         }
+        // v13 master switch: when the built-in gestures are off
+        // (bead plugin installed), uninstall every recognizer so
+        // the edge belongs entirely to the bead. Turning the switch
+        // back on re-installs them on the next call.
+        guard edgeGesturesEnabled else { uninstall(); return }
         guard isVirtualWindowMode else { return }
         let windows = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
@@ -232,6 +240,16 @@ import UIKit
     }
 
     // MARK: - Settings (read live; @AppStorage defaults re-applied)
+
+    /// Master switch (v13, bead-plugin conflict): when OFF, every
+    /// built-in edge gesture is disabled — installIfNeeded uninstalls
+    /// all recognizers, so the edge belongs entirely to the bead
+    /// plugin (LCFloatingMenu). Default ON. The three per-gesture
+    /// switches stay as finer controls while this is ON.
+    private var edgeGesturesEnabled: Bool {
+        UserDefaults.standard.object(forKey: Self.masterEnabledKey) == nil
+            ? true : UserDefaults.standard.bool(forKey: Self.masterEnabledKey)
+    }
 
     private var switchAppEnabled: Bool {
         UserDefaults.standard.object(forKey: Self.switchEnabledKey) == nil
@@ -326,6 +344,33 @@ import UIKit
         return formatter
     }()
 
+    /// Lazily-held write handle for the log (v13 smoothness), so
+    /// each call no longer opens/seeks/closes the file. Closed and
+    /// reopened when the log is rotated. Main thread only, like
+    /// log(_:); the manager is a singleton, so the handle lives
+    /// for the app's lifetime.
+    private var logHandle: FileHandle?
+    /// Bytes written through logHandle since it was opened; the
+    /// rotation check uses this instead of stat-ing the file on
+    /// every call.
+    private var logBytesWritten: UInt64 = 0
+
+    /// Opens the log file for appending and returns the handle, or
+    /// nil when the file cannot be created/opened. The handle starts
+    /// at the end of the existing file; logBytesWritten is seeded
+    /// from the file size so rotation still works after a relaunch.
+    private func openLogHandle(at url: URL) -> FileHandle? {
+        let fileManager = FileManager.default
+        if !fileManager.fileExists(atPath: url.path) {
+            fileManager.createFile(atPath: url.path, contents: nil)
+        }
+        guard let handle = try? FileHandle(forWritingTo: url) else { return nil }
+        _ = try? handle.seekToEnd()
+        logBytesWritten = (try? fileManager.attributesOfItem(atPath: url.path))
+            .flatMap { ($0[.size] as? NSNumber)?.uint64Value } ?? 0
+        return handle
+    }
+
     /// Appends one timestamped line to the log. Main thread only —
     /// all gesture callbacks run there, and DateFormatter is not
     /// thread-safe. Cheap and few: called only for edge-zone
@@ -335,21 +380,22 @@ import UIKit
         let fileManager = FileManager.default
         guard let documents = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
         let url = documents.appendingPathComponent(Self.logFileName)
-        if let attributes = try? fileManager.attributesOfItem(atPath: url.path),
-           let size = (attributes[.size] as? NSNumber)?.uint64Value, size > Self.logMaxBytes {
-            try? fileManager.removeItem(at: url)
+        if logHandle == nil {
+            logHandle = openLogHandle(at: url)
         }
+        // Rotate: close, wipe, reopen on a fresh file.
+        if logBytesWritten > Self.logMaxBytes {
+            try? logHandle?.close()
+            logHandle = nil
+            try? fileManager.removeItem(at: url)
+            logBytesWritten = 0
+            logHandle = openLogHandle(at: url)
+        }
+        guard let handle = logHandle else { return }
         let line = "[\(Self.logDateFormatter.string(from: Date()))] \(message)\n"
         guard let data = line.data(using: .utf8) else { return }
-        if fileManager.fileExists(atPath: url.path) {
-            if let handle = try? FileHandle(forWritingTo: url) {
-                defer { try? handle.close() }
-                _ = try? handle.seekToEnd()
-                try? handle.write(contentsOf: data)
-            }
-        } else {
-            try? data.write(to: url, options: .atomic)
-        }
+        try? handle.write(contentsOf: data)
+        logBytesWritten += UInt64(data.count)
     }
 
     /// Short "(x,y)" point for log lines.
@@ -724,15 +770,18 @@ import UIKit
     ///    window covers both the app-list layer and the guest-app
     ///    layer (v12: the key window alone missed touches inside
     ///    guest apps, which live in their own window layer).
-    /// 2. UIControl protection: a touch on a button/control in the
+    /// 2. Vertical trigger band: a touch starting outside the band
+    ///    is ignored entirely (same check as the judging path).
+    ///    Pure arithmetic, so it runs first (v13 smoothness) and
+    ///    short-circuits most touches before any hierarchy walk.
+    /// 3. UIControl protection: a touch on a button/control in the
     ///    middle of the screen (44 pt from either edge) belongs to
     ///    the control, not to the edge gesture; only touches on
     ///    controls hugging the edge are allowed through.
-    /// 3. Slider / progress protection: a touch on (or inside) a
+    /// 4. Slider / progress protection: a touch on (or inside) a
     ///    slider, scrubber, seek bar or progress view never starts
     ///    an edge gesture — dragging a video progress bar is safe.
-    /// 4. Vertical trigger band: a touch starting outside the band
-    ///    is ignored entirely (same check as the judging path).
+    ///    Checks 3 and 4 share one hierarchy walk (v13).
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldReceive touch: UITouch) -> Bool {
         guard let window = gestureRecognizer.view as? UIWindow else {
@@ -748,55 +797,66 @@ import UIKit
         // rejected is normal and would flood the log.
         let inEdgeZone = location.x <= Self.edgeZone || location.x >= width - Self.edgeZone
         let viewName = touch.view.map { String(describing: type(of: $0)) } ?? "nil"
-        if touchesControl(touch.view) {
-            if location.x >= Self.edgeZone && location.x <= width - Self.edgeZone {
-                // Control-in-middle can never reject an edge-zone
-                // touch (x is in the middle by definition), so it is
-                // not logged — the log only covers edge-zone
-                // rejections, and this branch cannot fire for them.
-                return false
-            }
-        }
-        if touchesSliderOrProgress(touch.view) {
-            if inEdgeZone {
-                log("shouldReceive REJECT slider-or-progress at=\(pointString(location)) view=\(viewName)")
-            }
-            return false
-        }
+        // v13 smoothness: the vertical-band check is pure arithmetic,
+        // so it runs first — most touches are rejected here before
+        // any hierarchy walk. (A drag-to-edge gesture also starts
+        // inside the band, so moving the check up is safe.)
         if !isInsideVerticalBand(y: location.y, height: window.bounds.height) {
             if inEdgeZone {
                 log("shouldReceive REJECT outside-band at=\(pointString(location)) zone=\(verticalZone) view=\(viewName)")
             }
             return false
         }
+        // One hierarchy walk (v13): the UIControl rule and the
+        // slider/progress rule are checked in the same pass.
+        switch touchBlocker(touch.view) {
+        case .sliderOrProgress:
+            if inEdgeZone {
+                log("shouldReceive REJECT slider-or-progress at=\(pointString(location)) view=\(viewName)")
+            }
+            return false
+        case .control where location.x >= Self.edgeZone && location.x <= width - Self.edgeZone:
+            // Control-in-middle can never reject an edge-zone touch
+            // (x is in the middle by definition), so it is not
+            // logged — the log only covers edge-zone rejections,
+            // and this branch cannot fire for them.
+            return false
+        case .control, .none:
+            break
+        }
         return true
     }
 
-    /// True when the touched view (or one of its ancestors) is a
-    /// UIControl such as a button.
-    private func touchesControl(_ view: UIView?) -> Bool {
-        var current = view
-        while let view = current {
-            if view is UIControl { return true }
-            current = view.superview
-        }
-        return false
+    /// What one hierarchy walk found: a UIControl ancestor, a
+    /// slider / scrubber / seek bar / progress-view ancestor, or
+    /// neither.
+    private enum TouchBlocker {
+        case none
+        case control
+        case sliderOrProgress
     }
 
-    /// True when the touched view (or one of its ancestors) is a
-    /// slider / scrubber / seek bar / progress view.
-    private func touchesSliderOrProgress(_ view: UIView?) -> Bool {
+    /// One walk up the view chain (v13 — replaces the two separate
+    /// touchesControl / touchesSliderOrProgress walks): reports
+    /// whether the touched view (or an ancestor) is a UIControl or
+    /// a slider / scrubber / seek bar / progress view. The slider
+    /// rule wins over the control rule: a slider IS a control, but
+    /// dragging a video progress bar must be rejected even at the
+    /// edge, while a plain edge control may still start a gesture.
+    private func touchBlocker(_ view: UIView?) -> TouchBlocker {
         var current = view
+        var foundControl = false
         while let view = current {
-            if view is UISlider { return true }
+            if view is UISlider { return .sliderOrProgress }
             let name = String(describing: type(of: view)).lowercased()
             if name.contains("slider") || name.contains("scrub")
                 || name.contains("seek") || name.contains("progress") {
-                return true
+                return .sliderOrProgress
             }
+            if view is UIControl { foundControl = true }
             current = view.superview
         }
-        return false
+        return foundControl ? .control : .none
     }
 
     /// Let scroll views and other recognizers work at the same time;
