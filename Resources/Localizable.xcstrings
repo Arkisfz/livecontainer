@@ -33810,6 +33810,23 @@
         }
       }
     },
+    "lc.settings.dev.exportCertDone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exported to Documents: embedded.mobileprovision, cert.p12, pass.txt"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已导出到 Documents：embedded.mobileprovision、cert.p12、pass.txt"
+          }
+        }
+      }
+    },
     "lc.settings.dev.exportDyld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33823,6 +33840,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "导出 Dyld"
+          }
+        }
+      }
+    },
+    "lc.settings.dev.exportDyldDone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exported to Documents: dyld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已导出到 Documents：dyld"
           }
         }
       }
@@ -33844,6 +33878,40 @@
         }
       }
     },
+    "lc.settings.dev.nukeSideStoreConfirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear SideStore"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除 SideStore"
+          }
+        }
+      }
+    },
+    "lc.settings.dev.nukeSideStoreDesc" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This deletes SideStore's Database and Apps data from the shared app group. This cannot be undone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这会删除共享 App Group 中 SideStore 的 Database 与 Apps 数据，此操作不可撤销。"
+          }
+        }
+      }
+    },
     "lc.settings.dev.exportMainBundle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33861,6 +33929,23 @@
         }
       }
     },
+    "lc.settings.dev.exportMainBundleDone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exported to Documents: the main app bundle"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已导出到 Documents：主程序包"
+          }
+        }
+      }
+    },
     "lc.settings.dev.resetSymbolOffsets" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33874,6 +33959,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重置符号偏移"
+          }
+        }
+      }
+    },
+    "lc.settings.dev.resetSymbolOffsetsDone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Symbol offsets have been reset"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "符号偏移已重置"
           }
         }
       }

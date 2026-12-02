@@ -162,6 +162,10 @@ struct LCSettingsView: View {
     @StateObject private var certificateImportAlert = YesNoHelper()
     @StateObject private var certificateImportFromBuiltInSideStoreAlert = YesNoHelper()
     @StateObject private var certificateRemoveAlert = YesNoHelper()
+    // Own confirmation for 清除 SideStore: nukeSideStore() used to share
+    // certificateRemoveAlert (title "删除证书"), so tapping it popped a
+    // certificate dialog. This helper has its own title/message.
+    @StateObject private var nukeSideStoreAlert = YesNoHelper()
     @StateObject private var certificateImportFileAlert = AlertHelper<URL>()
     @StateObject private var certificateImportPasswordAlert = InputHelper()
     
@@ -270,6 +274,19 @@ struct LCSettingsView: View {
             }
         } message: {
             Text("lc.settings.removeCertificateDesc".loc)
+        }
+        .alert("lc.settings.dev.nukeSideStoreConfirm".loc, isPresented: $nukeSideStoreAlert.show) {
+            Button(role: .destructive) {
+                nukeSideStoreAlert.close(result: true)
+            } label: {
+                Text("lc.common.ok".loc)
+            }
+
+            Button("lc.common.cancel".loc, role: .cancel) {
+                nukeSideStoreAlert.close(result: false)
+            }
+        } message: {
+            Text("lc.settings.dev.nukeSideStoreDesc".loc)
         }
         .alert("lc.settings.importCertFromBuiltinSideStore".loc, isPresented: $certificateImportFromBuiltInSideStoreAlert.show) {
             Button {
@@ -880,6 +897,11 @@ struct LCSettingsView: View {
         } else {
             print("certPassword not found in UserDefaults.")
         }
+
+        // Done-feedback: these exports used to run silently, so tapping
+        // the row looked like a dead link.
+        successInfo = "lc.settings.dev.exportCertDone".loc
+        successShow = true
     }
     
     func exportMainBundle() {
@@ -890,6 +912,8 @@ struct LCSettingsView: View {
             let destinationURL = documentsURL.appendingPathComponent(url.lastPathComponent)
             try fileManager.copyItem(at: url, to: destinationURL)
             print("Successfully copied main bundle to Documents.")
+            successInfo = "lc.settings.dev.exportMainBundleDone".loc
+            successShow = true
         } catch {
             print("Error copying main bundle \(error)")
         }
@@ -897,6 +921,8 @@ struct LCSettingsView: View {
     
     func resetSymbolOffsets() {
         LCUtils.appGroupUserDefault.removeObject(forKey: "symbolOffsetCache")
+        successInfo = "lc.settings.dev.resetSymbolOffsetsDone".loc
+        successShow = true
     }
     
     func presentFLEXOverlay() {
@@ -1029,7 +1055,7 @@ struct LCSettingsView: View {
     }
     
     func nukeSideStore() async {
-        guard let doRemove = await certificateRemoveAlert.open(), doRemove else {
+        guard let doRemove = await nukeSideStoreAlert.open(), doRemove else {
             return
         }
         do {
@@ -1050,6 +1076,8 @@ struct LCSettingsView: View {
             let destinationURL = documentsURL.appendingPathComponent(url.lastPathComponent)
             try fileManager.copyItem(at: url, to: destinationURL)
             print("Successfully copied dyld to Documents.")
+            successInfo = "lc.settings.dev.exportDyldDone".loc
+            successShow = true
         } catch {
             print("Error copying dyld \(error)")
         }
