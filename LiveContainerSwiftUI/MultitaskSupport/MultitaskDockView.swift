@@ -114,7 +114,15 @@ class AppInfoProvider {
     @objc let appName: String
     @objc let appUUID: String
     let appInfo: LCAppInfo?
-    let view: UIView?
+    /// The window's view. `var`, not `let` (v14, D): a window can be
+    /// re-registered — e.g. the native-window path in LCUtils
+    /// registers the app with view=nil before the window exists, and
+    /// a re-created window brings a new view object. When the same
+    /// UUID is registered again with a real view, the model adopts
+    /// it (see addRunningAppWithInfo); otherwise currentWindowUUID /
+    /// minimize / bring-to-front keep matching a stale or nil view
+    /// and silently do nothing — the v13 log symptom.
+    var view: UIView?
     
     @objc init(appName: String, appUUID: String, appInfo: LCAppInfo? = nil, view: UIView?) {
         self.appName = appName
@@ -199,8 +207,6 @@ class AppInfoProvider {
                 }
             }
         }
-        static let edgeSwipeThreshold: CGFloat = 30.0
-        
         static let standardAnimationDuration: TimeInterval = 0.3
         static let longAnimationDuration: TimeInterval = 0.4
         static let shortAnimationDuration1: TimeInterval = 0.15
@@ -438,7 +444,9 @@ class AppInfoProvider {
                 // width), not a 50-60 pt peek. The old dockHiddenOffset
                 // (LCDockWidth*2/3, or 50) left a 30-40 pt strip
                 // visible, so the 隐藏快捷栏 switch looked fake.
-                // The edge-swipe slide-back still brings it back.
+                // It comes back only when the 隐藏快捷栏 switch is
+                // turned off (userDefaultsDidChange) — no swipe
+                // recalls it (v14: slide-back removed).
                 ans += dockWidth
             }
         } else {
@@ -514,9 +522,8 @@ class AppInfoProvider {
             self.isVisible = true
             // 隐藏快捷栏 (LCHideDock): when the setting is on, the
             // dock starts slid to the side instead of fully visible.
-            // A later explicit reveal (edge swipe) is not undone
-            // here because showDock only runs while the dock is
-            // invisible.
+            // Only turning the switch OFF shows it again — no swipe
+            // reveals it (v14: slide-back removed).
             self.isDockHidden = self.hideDockSetting
             self.lastAppliedHideDock = self.hideDockSetting
             
@@ -605,26 +612,6 @@ class AppInfoProvider {
         hostingController.view.frame = newFrame
     }
 
-    func handleSwipeToHideOrShowGesture(for originalFrame: CGRect, translation: CGSize) -> Bool {
-        let screenWidth = keyWindow!.bounds.width
-        let isOnRightSide = originalFrame.origin.x > screenWidth / 2
-        let isSwipingAway = (isOnRightSide && translation.width > 0) || (!isOnRightSide && translation.width < 0)
-        
-        if isSwipingAway {
-            guard !self.isDockHidden else { return false }
-            self.hideDockToSide()
-            let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
-            impactFeedback.impactOccurred()
-            return true
-        } else {
-            guard self.isDockHidden else { return false }
-            self.showDockFromHidden()
-            let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-            impactFeedback.impactOccurred()
-            return true
-        }
-    }
-    
     // Check if gesture is for cross-screen movement (left to right or vice versa)
     func isPositionChangeGesture(for originalFrame: CGRect, translation: CGSize) -> Bool {
         let horizontalDistance = abs(translation.width)
@@ -779,17 +766,31 @@ class AppInfoProvider {
     
     @objc public func addRunningAppWithInfo(_ appInfo: LCAppInfo?, appUUID: String, view: UIView?) {
         guard isDockEnabled() else { return }
-        
-        if apps.contains(where: { $0.appUUID == appUUID }) {
-            return
-        }
-        
-        let appName = appInfo?.displayName() ?? "Unknown App"
-        let appModel = DockAppModel(appName: appName, appUUID: appUUID, appInfo: appInfo, view: view)
-        
+
+        // v14 (D): the whole dedup runs on the main queue, so a
+        // re-registration can never slip past the contains-check and
+        // append a duplicate. When the UUID is already registered,
+        // adopt the new view when it is a real one: the native-window
+        // path (LCUtils) registers view=nil before the window exists,
+        // and a re-created window brings a new view object. Dropping
+        // the re-registration (the old behaviour) left the model
+        // pointing at a stale or nil view, which made
+        // currentWindowUUID() return nil and minimize / bring-to-front
+        // silently do nothing. A nil re-registration never overwrites
+        // a real view.
         DispatchQueue.main.async {
+            if let existing = self.apps.first(where: { $0.appUUID == appUUID }) {
+                if let view = view, existing.view !== view {
+                    existing.view = view
+                }
+                return
+            }
+
+            let appName = appInfo?.displayName() ?? "Unknown App"
+            let appModel = DockAppModel(appName: appName, appUUID: appUUID, appInfo: appInfo, view: view)
+
             self.apps.append(appModel)
-            
+
             if self.apps.count == 1 {
                 self.showDock()
             } else if self.isVisible {
@@ -890,39 +891,17 @@ class AppInfoProvider {
         }
     }
     
-    @objc public func showDockFromHidden() {
-        DispatchQueue.main.async {
-            // v12: the 隐藏快捷栏 switch fully controls the Dock.
-            // When the setting is ON, nothing brings the Dock back —
-            // not the edge swipe, not swiping the Dock itself. Only
-            // turning the switch OFF (userDefaultsDidChange) shows
-            // it again.
-            guard !self.hideDockSetting else { return }
-            self.isDockHidden = false
-            self.updateDockFrame()
-            self.setupEdgeGestureRecognizers()
-        }
-    }
-    
-    @objc public func hideDockToSide() {
-        DispatchQueue.main.async {
-            self.isDockHidden = true
-            self.updateDockFrame()
-            self.setupEdgeGestureRecognizers()
-        }
-    }
-    
     // Edge-gesture recognizers this manager created itself. The central
-    // LCEdgeGestureManager owns ALL edge gestures now (switch app,
-    // panels, Dock slide-back); this manager only ever removes the
+    // LCEdgeGestureManager owns ALL edge gestures now (Show-Desktop
+    // toggle, taskbar); this manager only ever removes the
     // recognizers in this array, and never touches recognizers owned
     // by anyone else.
     private var ownEdgeRecognizers: [UIGestureRecognizer] = []
 
     // Remove this manager's own edge recognizers from the key window
     // (e.g. when the Dock is shown again). No recognizers are installed
-    // here any more: edge gestures live in LCEdgeGestureManager, which
-    // also handles the Dock slide-back as a fallback.
+    // here any more: edge gestures live in LCEdgeGestureManager, and
+    // no gesture hides or reveals the Dock (v14 — the switch does).
     private func setupEdgeGestureRecognizers() {
         guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
               let keyWindow = windowScene.windows.first else { return }
@@ -950,8 +929,9 @@ public struct MultitaskDockSwiftView: View {
 
     /// 隐藏折叠 Dock: when the dock is both collapsed and hidden to
     /// the side, it is fully hidden (invisible and untouchable),
-    /// not just faded to 0.01 opacity. It comes back with the
-    /// edge-swipe Dock slide-back (which clears isDockHidden).
+    /// not just faded to 0.01 opacity. It comes back when the
+    /// 隐藏快捷栏 switch is turned off (which clears isDockHidden
+    /// via userDefaultsDidChange) — no swipe recalls it (v14).
     private var dockHiddenCompletely: Bool {
         hideCollapsedDock && dockManager.isCollapsed && dockManager.isDockHidden
     }
@@ -1060,16 +1040,11 @@ public struct MultitaskDockSwiftView: View {
                     return
                 }
                 
-                if dockManager.handleSwipeToHideOrShowGesture(for: hcFrame, translation: value.translation) {
-                    withAnimation(.spring(response: MultitaskDockManager.Constants.longAnimationDuration, dampingFraction: MultitaskDockManager.Constants.standardSpringDamping)) {
-                        self.dragOffset = .zero
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + MultitaskDockManager.Constants.longAnimationDuration) {
-                        self.isMoving = false
-                    }
-                    return
-                }
-                
+                // v14: the old swipe-away-to-hide / swipe-back-to-show
+                // Dock gesture is gone — a drag on the Dock now only
+                // moves it (side change above, or snap-back below).
+                // The Dock is fully controlled by the 隐藏快捷栏
+                // switch (LCHideDock); no swipe hides or recalls it.
                 let screenBounds = dockManager.keyWindow!.bounds
                 let safeAreaInsets = dockManager.safeAreaInsets
                 let dockVerticalMargin = MultitaskDockManager.Constants.dockVerticalMargin

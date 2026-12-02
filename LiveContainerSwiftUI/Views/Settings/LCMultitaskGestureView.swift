@@ -3,7 +3,7 @@
 //  LiveContainerSwiftUI
 //
 //  The "Gesture Control" sub-page of the multitask settings, in the
-//  same card style as the settings pages. Four independent edge
+//  same card style as the settings pages. Two independent edge
 //  gestures, each with its own switch. Sensitivity is a three-level
 //  menu (low / medium / high), NOT a slider. Since v10 it REALLY
 //  scales the trigger distances (rea report §6.3: the enhanced
@@ -15,10 +15,9 @@
 //    high   = trigger distances x0.75 (easiest to trigger)
 //
 //  The live trigger distances (before scaling) come from the
-//  enhanced build: switch inward 24 pt / outward 6 pt, App-panel
-//  inward 30 pt, Sources outward 6 pt or a flick over 300 pt/s;
-//  the end classifier uses 44 / 8 / 44 / 3-or-8 pt. The edge zone
-//  is 44 pt; the vertical trigger band defaults to y 55%-93%.
+//  enhanced build: toggle inward 24 pt / outward 6 pt, taskbar
+//  inward 30 pt; the end classifier uses 44 / 8 / 44 pt. The edge
+//  zone is 44 pt; the vertical trigger band defaults to y 55%-93%.
 //
 //  All four directions follow the left-handed mirror: with
 //  "left-handed gestures" on, every left/right direction below is
@@ -27,11 +26,17 @@
 //  mode; its default (left = panels, right = switching) is what
 //  we mirror.
 //
-//  Wiring (v10): all four gestures are wired — Switch App,
-//  App Panel, Sources Panel (each with its own switch and
-//  sensitivity) and the Dock slide-back fallback. The enhanced
-//  build's "drag to edge = hide Dock" gesture stays removed:
-//  Zoe chose the direct hide switch only (v5).
+//  Wiring: both gestures are wired — Show-Desktop toggle and the
+//  taskbar (each with its own switch and sensitivity). The
+//  Sources-panel gesture and the hide-Dock gesture were removed
+//  in v14: the Sources list is still in Settings, and the Dock is
+//  hidden only by the direct 隐藏快捷栏 switch (v5 decision).
+//
+//  v14: the switch edge is no longer previous/next cycling — one
+//  swipe minimizes all windows (back to the grid home) and the
+//  next restores the last window, like Windows "Show Desktop",
+//  with a medium haptic both ways. The old drag-to-edge = next
+//  rule is gone with the cycle.
 //
 
 import SwiftUI
@@ -47,8 +52,9 @@ struct LCMultitaskGestureView: View {
     // controls while this is ON.
     @AppStorage("LCEdgeGesturesEnabled") var builtInGesturesEnabled = true
 
-    // Switch App: wired to the v2 edge swipe (master switch +
-    // threshold, shared with the App Settings page).
+    // Show-Desktop toggle (v14): wired to the edge swipe (master
+    // switch + threshold, shared with the App Settings page). The
+    // old previous/next cycle is gone.
     @AppStorage("LCEdgeSwipeEnabled") var switchAppEnabled = true
     @AppStorage("LCEdgeSwipeThreshold") var switchAppThreshold: Double = 80
 
@@ -56,10 +62,13 @@ struct LCMultitaskGestureView: View {
     // the 20 pt edge-origin zone itself is fixed, not a setting).
     @AppStorage("LCEdgeSwipeVerticalZone") var triggerZone = "middle"
 
-    // App Panel / Sources Panel / Hide Dock: settings only for now.
+    // Taskbar (App panel): its own switch and sensitivity.
+    // (v14: the Sources-panel gesture and the hide-Dock gesture are
+    // gone — no settings rows for them any more. The Sources list
+    // itself is still in Settings; the Dock is hidden only by the
+    // 隐藏快捷栏 switch in the multitask page.)
     @AppStorage("LCPanelGestureApp", store: LCUtils.appGroupUserDefault) var appPanelEnabled = true
     @AppStorage("LCPanelGestureAppSensitivity", store: LCUtils.appGroupUserDefault) var appPanelSensitivity = "medium"
-    @AppStorage("LCPanelGestureSources", store: LCUtils.appGroupUserDefault) var sourcesPanelEnabled = false
 
     @State private var searchText = ""
 
@@ -120,7 +129,6 @@ struct LCMultitaskGestureView: View {
                 directionSection
                 triggerZoneSection
                 appPanelSection
-                sourcesPanelSection
                 switchAppSection
 
                 Spacer()
@@ -232,27 +240,6 @@ struct LCMultitaskGestureView: View {
             SettingsSectionFooter(text: leftHanded
                 ? "lc.gesture.appPanelDescLeft".loc
                 : "lc.gesture.appPanelDesc".loc)
-        }
-    }
-
-    @ViewBuilder
-    private var sourcesPanelSection: some View {
-        if matchesTitle("lc.gesture.sourcesPanel".loc) {
-            SettingsSectionHeader(text: "lc.gesture.sourcesPanel".loc)
-            SettingsCard {
-                HStack(spacing: 12) {
-                    SettingsIcon(systemName: "books.vertical", color: .blue)
-                    Text("lc.gesture.sourcesPanel".loc)
-                    Spacer()
-                    Toggle("", isOn: $sourcesPanelEnabled)
-                        .labelsHidden()
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-            }
-            SettingsSectionFooter(text: leftHanded
-                ? "lc.gesture.sourcesPanelDescLeft".loc
-                : "lc.gesture.sourcesPanelDesc".loc)
         }
     }
 

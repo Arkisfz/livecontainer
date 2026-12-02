@@ -22,6 +22,9 @@ enum LCSettingsBackup {
         "LCEdgeSwipeEnabled",
         "LCEdgeGesturesEnabled",
         "LCAutoRefreshSources",
+        // v14: windows open maximised by default (standard suite,
+        // like the other @AppStorage keys without a store).
+        "LCLaunchMultitaskMaximized",
     ]
     private static let boolKeysAppGroup: [String] = [
         "LCKeepAliveEnabled",
@@ -29,7 +32,6 @@ enum LCSettingsBackup {
         "LCForwardGuestNotifications",
         "LCMinimizePowerSaving",
         "LCPanelGestureApp",
-        "LCPanelGestureSources",
         "LCHideDock",
         "LCMaximizeCollapseDock",
         "LCRememberWindowPosition",
@@ -40,6 +42,8 @@ enum LCSettingsBackup {
     ]
     private static let doubleKeysAppGroup: [String] = [
         "LCDefaultWindowScale",
+        // v14: taskbar width (App Group suite).
+        "LCTaskbarWidth",
     ]
     private static let stringKeysStandard: [String] = [
         "LCEdgeSwipeVerticalZone",

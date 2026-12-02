@@ -5,14 +5,21 @@
 //  The slide-in side panels (step 2 of the gesture rebuild), modelled
 //  on the enhanced build (symbols in its SwiftUI binary):
 //
-//  - PinnedAppsStripView: a horizontal strip of pinned apps
-//  - RunningAppsStripView: a horizontal strip of running windows
-//  - AllAppsButtonView + _showAllApps: a button that expands
-//    AllAppsListView (the full app list)
-//  - czfPanelOverlayBackdrop: tap the backdrop to close
+//  - v14: the App page is a slim GLASS TASKBAR, not the old
+//    floating card — one column of running-app icons (48 pt), each
+//    with a red × close badge, a "Close All" pill at the bottom,
+//    lower half of the screen (top at 50% height, bottom 120 pt
+//    above the bottom so it never reaches the Dock), flush against
+//    the screen edge (2 pt margin), thin faint border. Tap an icon
+//    to switch to that app; tap anywhere else to hide the bar and
+//    return to the fullscreen window.
+//  - czfPanelOverlayBackdrop: tap the backdrop to close (the
+//    taskbar's backdrop is transparent — no dimming — but still
+//    closes on any tap outside the bar)
 //  - czfPanelDragged: / YPanelGrabber: drag the handle to dismiss
-//  - czfAppPanelBottomInset: bottom inset of the panel
-//  - SourcesPanelView: the Sources page, hosted in the same drawer
+//    (Sources drawer only now — the taskbar has no grabber)
+//  - SourcesPanelView: the Sources page, still the old floating
+//    card, hosted in the same drawer
 //  - Opened from the edge gestures. The enhanced build also has
 //    a Dock entry (czfOpenAppPanelFromDock), but our Dock has no
 //    button for it — adding one is a UI decision, so it is left
@@ -126,56 +133,122 @@ final class LCPanelManager: ObservableObject {
 struct LCPanelRootView: View {
     @ObservedObject private var manager = LCPanelManager.shared
     @ObservedObject private var dockManager = MultitaskDockManager.shared
-    @ObservedObject private var sortManager = LCAppSortManager.shared
-    @ObservedObject private var sharedModel = DataManager.shared.model
 
     // Same default as the settings page (LCMultitaskGestureView) and
     // the gesture manager: left-handed mirroring is ON by default.
+    // @AppStorage, so flipping the left-handed switch in Settings
+    // moves the taskbar to the other edge immediately, no relaunch.
     @AppStorage("LCEdgeSwipeLeftHanded") private var leftHanded = true
+
+    /// Taskbar width (v14, E): adjustable in the multitask settings
+    /// (LCTaskbarWidth, App Group suite). Slim default 80 pt — just
+    /// one icon column (48 pt icons) plus small margins.
+    @AppStorage("LCTaskbarWidth", store: LCUtils.appGroupUserDefault) private var taskbarWidth: Double = 80
 
     /// Last page shown, so the drawer keeps its content while it
     /// slides out (openPage is already nil by then).
     @State private var lastPage: LCPanelPage = .app
-    /// Whether the full app list is expanded (AllAppsButtonView).
-    /// v12: expanded by default — the panel used to open mostly
-    /// empty, with the list hidden behind the button.
-    @State private var showAllApps = true
-    /// Live drag offset while the grabber is being dragged.
+    /// Live drag offset while the grabber is being dragged
+    /// (Sources drawer only — the taskbar has no grabber).
     @State private var dragOffset: CGFloat = 0
 
-    /// Floating-card insets (v12, bead-style): the drawer no longer
-    /// runs full height — it floats below the status bar / Dynamic
-    /// Island (and the app-list top pills) and above the home
-    /// indicator, like the bead plugin's drawer.
+    /// Floating-card insets (v12, bead-style) for the SOURCES
+    /// drawer: it floats below the status bar / Dynamic Island (and
+    /// the app-list top pills) and above the home indicator.
     private static let topInset: CGFloat = 64
     private static let bottomInset: CGFloat = 34
+
+    /// Taskbar geometry (v14, slim): the bar hugs its icons — one
+    /// 48 pt icon column plus small margins. It starts halfway down
+    /// the screen and stops 120 pt above the bottom, so it never
+    /// reaches the Dock. The height is derived, not a setting.
+    private static let taskbarTopFraction: CGFloat = 0.5
+    private static let taskbarBottomInset: CGFloat = 120
+    private static let taskbarIconSize: CGFloat = 48
+    private static let taskbarIconSpacing: CGFloat = 10
+    /// Taskbar edge margin (v14): the bar sits flush against the
+    /// screen edge — about 2 pt, no visible gap (the earlier 4 pt
+    /// still left a visible gap). Left-handed: trailing edge;
+    /// right-handed: leading edge.
+    private static let taskbarEdgeMargin: CGFloat = 2
 
     private var panelAlignment: Alignment {
         Alignment(horizontal: leftHanded ? .trailing : .leading, vertical: .top)
     }
 
-    private func drawerWidth(size: CGSize) -> CGFloat {
-        min(320, size.width * 0.82)
+    private func drawerWidth(for page: LCPanelPage, size: CGSize) -> CGFloat {
+        switch page {
+        case .app:
+            // Taskbar: exactly the width setting (slim, icon column).
+            return CGFloat(taskbarWidth)
+        case .sources:
+            return min(320, size.width * 0.82)
+        }
     }
 
-    private func drawerOffset(size: CGSize) -> CGFloat {
-        let width = drawerWidth(size: size)
-        let offScreen: CGFloat = leftHanded ? width : -width
+    private func drawerOffset(for page: LCPanelPage, size: CGSize) -> CGFloat {
+        let width = drawerWidth(for: page, size: size)
+        // The taskbar carries a 2 pt edge margin in its frame, so it
+        // must slide width + margin off-screen to hide completely.
+        let offScreen: CGFloat = page == .app
+            ? (leftHanded ? width + Self.taskbarEdgeMargin : -(width + Self.taskbarEdgeMargin))
+            : (leftHanded ? width : -width)
         return (manager.openPage == nil ? offScreen : 0) + dragOffset
+    }
+
+    /// Taskbar height for the screen size: from halfway down to
+    /// 120 pt above the bottom (never touches the Dock). Floored so
+    /// a short screen still fits an icon and the Close All button.
+    private func taskbarHeight(size: CGSize) -> CGFloat {
+        max(140, size.height * Self.taskbarTopFraction - Self.taskbarBottomInset)
     }
 
     var body: some View {
         GeometryReader { geo in
+            let size = geo.size
+            let page = manager.openPage ?? lastPage
             ZStack(alignment: panelAlignment) {
-                // czfPanelOverlayBackdrop: tap the empty area to close.
-                Color.black.opacity(manager.openPage == nil ? 0 : 0.3)
-                    .ignoresSafeArea()
-                    .onTapGesture { manager.closePanel() }
-                    .allowsHitTesting(manager.openPage != nil)
-                drawer(page: manager.openPage ?? lastPage, size: geo.size)
-                    .padding(.top, Self.topInset)
-                    .padding(.bottom, Self.bottomInset)
-                    .offset(x: drawerOffset(size: geo.size))
+                // Backdrop: catches taps outside the drawer. The two
+                // pages differ — v14: the taskbar's backdrop is
+                // TRANSPARENT (no dimming, so the fullscreen window
+                // stays fully visible) but it still closes the bar on
+                // any tap outside it; the Sources drawer keeps the
+                // dimmed backdrop. Both are inert while closed, so
+                // the grid and guest apps stay tappable.
+                // .contentShape(Rectangle()) guarantees the clear
+                // backdrop still receives taps; it sits BELOW the
+                // drawer in the ZStack, so taps on the bar itself
+                // reach the bar, not the backdrop.
+                Group {
+                    if page == .app {
+                        Color.clear
+                    } else {
+                        Color.black.opacity(0.3)
+                    }
+                }
+                .contentShape(Rectangle())
+                .ignoresSafeArea()
+                .onTapGesture { manager.closePanel() }
+                .allowsHitTesting(manager.openPage != nil)
+                // The drawer is deliberately mounted even when the
+                // panel is closed, so it can animate open; it is
+                // hidden off-screen via `drawerOffset` and the
+                // hosting view is hidden when closed (see
+                // LCPanelManager). Its content is always the last
+                // page shown, so the drawer does not flash a wrong
+                // page while it slides out.
+                if page == .app {
+                    taskbarDrawer(size: size)
+                        .offset(x: drawerOffset(for: .app, size: size))
+                        .padding(.top, size.height * Self.taskbarTopFraction)
+                        .padding(.bottom, Self.taskbarBottomInset)
+                        .padding(leftHanded ? .trailing : .leading, Self.taskbarEdgeMargin)
+                } else {
+                    sourcesDrawer(size: size)
+                        .offset(x: drawerOffset(for: .sources, size: size))
+                        .padding(.top, Self.topInset)
+                        .padding(.bottom, Self.bottomInset)
+                }
             }
         }
         .ignoresSafeArea()
@@ -185,9 +258,109 @@ struct LCPanelRootView: View {
         }
     }
 
-    // MARK: - Drawer
+    // MARK: - Taskbar drawer (v14, app page)
 
-    private func drawer(page: LCPanelPage, size: CGSize) -> some View {
+    /// The taskbar: a slim glass strip hugging its icons — one
+    /// 48 pt icon column plus small margins, no title, no names,
+    /// no "all apps", no home entry. Lower half of the screen
+    /// (top at 50% height, bottom 120 pt above the bottom, so it
+    /// never reaches the Dock), flush against the screen edge
+    /// (2 pt margin). Thin, faint border — not a big card.
+    private func taskbarDrawer(size: CGSize) -> some View {
+        VStack(spacing: Self.taskbarIconSpacing) {
+            // Running apps only, one icon column. Scrolls when more
+            // windows are open than fit in the lower half.
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: Self.taskbarIconSpacing) {
+                    ForEach(runningApps, id: \.appUUID) { app in
+                        taskbarItem(app: app)
+                    }
+                }
+            }
+            // Close All pill, pinned to the bottom of the bar.
+            Button {
+                manager.closePanel()
+                closeAllWindows()
+            } label: {
+                Text("lc.taskbar.closeAll".loc)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(Color.secondary.opacity(0.18), in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.vertical, 10)
+        .frame(width: drawerWidth(for: .app, size: size))
+        .frame(height: taskbarHeight(size: size))
+        .background(.ultraThinMaterial)
+        .overlay(
+            RoundedRectangle(cornerRadius: 18)
+                .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .shadow(color: .black.opacity(0.18), radius: 10, x: 0, y: 4)
+    }
+
+    private var runningApps: [DockAppModel] {
+        dockManager.apps
+    }
+
+    /// One taskbar icon: tap switches to that app (brings its
+    /// window to the front, maximised) and hides the bar; the
+    /// small × badge at the top-right closes that window.
+    /// The two are SIBLING buttons in a ZStack — never nested
+    /// (a Button inside a Button's label swallows the inner tap).
+    private func taskbarItem(app: DockAppModel) -> some View {
+        ZStack(alignment: .topTrailing) {
+            Button {
+                manager.closePanel()
+                _ = dockManager.bringMultitaskViewToFront(uuid: app.appUUID)
+            } label: {
+                if let icon = app.appInfo?.iconIsDarkIcon(false) {
+                    IconImageView(icon: icon)
+                        .frame(width: Self.taskbarIconSize, height: Self.taskbarIconSize)
+                } else {
+                    RoundedRectangle(cornerRadius: Self.taskbarIconSize * 0.2667)
+                        .fill(Color.secondary.opacity(0.2))
+                        .frame(width: Self.taskbarIconSize, height: Self.taskbarIconSize)
+                }
+            }
+            .buttonStyle(.plain)
+            // × close badge, top-right of the icon. Its own Button
+            // on top, so tapping it closes instead of switching.
+            Button {
+                closeWindow(app: app)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 16, height: 16)
+                    .background(Color.red, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .offset(x: 5, y: -5)
+        }
+    }
+
+    /// Closes one window through MultitaskDockManager's own close
+    /// entry (DecoratedAppSceneViewController.closeWindow:
+    /// terminates the app scene and removes the window).
+    private func closeWindow(app: DockAppModel) {
+        dockManager.closeWindow(appUUID: app.appUUID)
+    }
+
+    /// Closes every open window through the same close entry.
+    private func closeAllWindows() {
+        for app in runningApps {
+            dockManager.closeWindow(appUUID: app.appUUID)
+        }
+    }
+
+    // MARK: - Sources drawer (unchanged floating card)
+
+    private func sourcesDrawer(size: CGSize) -> some View {
         VStack(spacing: 0) {
             // YPanelGrabber: drag handle (drag it toward the edge to
             // dismiss, czfPanelDragged:).
@@ -196,13 +369,8 @@ struct LCPanelRootView: View {
                 .frame(width: 36, height: 5)
                 .padding(.top, 10)
                 .padding(.bottom, 6)
-                .gesture(dragToDismissGesture(width: drawerWidth(size: size)))
-            switch page {
-            case .app:
-                appPageContent
-            case .sources:
-                sourcesPageContent
-            }
+                .gesture(dragToDismissGesture(width: drawerWidth(for: .sources, size: size)))
+            sourcesPageContent
         }
         // czfAppPanelBottomInset: inset inside the drawer, below the
         // content (padding outside the frame would push the drawer
@@ -210,10 +378,10 @@ struct LCPanelRootView: View {
         .padding(.bottom, 24)
         // Floating card (v12): height capped so the drawer sits
         // between the top/bottom insets; the ScrollView inside
-        // appPageContent scrolls within the capped height.
+        // sourcesPageContent scrolls within the capped height.
         // v13 fix: SwiftUI has no .frame(width:maxHeight:) overload —
         // width and the height cap must be two separate .frame calls.
-        .frame(width: drawerWidth(size: size))
+        .frame(width: drawerWidth(for: .sources, size: size))
         .frame(maxHeight: size.height - Self.topInset - Self.bottomInset)
         .background(Color(UIColor.systemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 20))
@@ -241,191 +409,6 @@ struct LCPanelRootView: View {
                     withAnimation(.easeOut(duration: 0.2)) { dragOffset = 0 }
                 }
             }
-    }
-
-    // MARK: - App page
-
-    private var appPageContent: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("lc.gesture.appPanel".loc)
-                    .font(.headline)
-                Spacer()
-                Button { manager.closePanel() } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(6)
-                        .background(Color.secondary.opacity(0.15), in: Circle())
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    // PinnedAppsStripView
-                    if !pinnedApps.isEmpty {
-                        stripSection(title: "lc.panel.pinned".loc, apps: pinnedApps)
-                    }
-                    // RunningAppsStripView
-                    if !runningApps.isEmpty {
-                        runningStripSection
-                    }
-                    // AllAppsButtonView: tap to expand AllAppsListView.
-                    Button {
-                        withAnimation { showAllApps.toggle() }
-                    } label: {
-                        HStack {
-                            Text("lc.panel.allApps".loc)
-                                .font(.subheadline)
-                                .foregroundStyle(.primary)
-                            Spacer()
-                            Image(systemName: showAllApps ? "chevron.up" : "chevron.down")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-                    }
-                    .padding(.horizontal, 16)
-                    if showAllApps {
-                        allAppsList
-                    }
-                }
-                .padding(.vertical, 8)
-            }
-        }
-    }
-
-    private var pinnedApps: [LCAppModel] {
-        sharedModel.apps.filter { sortManager.isPinned($0) }
-    }
-
-    private var runningApps: [DockAppModel] {
-        dockManager.apps
-    }
-
-    private func stripSection(title: String, apps: [LCAppModel]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 16)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(apps, id: \.self) { app in
-                        stripItem(app: app)
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-        }
-    }
-
-    private var runningStripSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("lc.panel.running".loc)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 16)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(runningApps, id: \.appUUID) { app in
-                        runningStripItem(app: app)
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-        }
-    }
-
-    private func stripItem(app: LCAppModel) -> some View {
-        Button { launch(app) } label: {
-            VStack(spacing: 4) {
-                if let icon = app.appInfo.iconIsDarkIcon(false) {
-                    IconImageView(icon: icon)
-                        .frame(width: 48, height: 48)
-                } else {
-                    RoundedRectangle(cornerRadius: 48 * 0.2667)
-                        .fill(Color.secondary.opacity(0.2))
-                        .frame(width: 48, height: 48)
-                }
-                Text(app.displayName)
-                    .font(.system(size: 11))
-                    .lineLimit(1)
-                    .frame(width: 60)
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func runningStripItem(app: DockAppModel) -> some View {
-        Button {
-            manager.closePanel()
-            _ = dockManager.bringMultitaskViewToFront(uuid: app.appUUID)
-        } label: {
-            VStack(spacing: 4) {
-                if let icon = app.appInfo?.iconIsDarkIcon(false) {
-                    IconImageView(icon: icon)
-                        .frame(width: 48, height: 48)
-                } else {
-                    RoundedRectangle(cornerRadius: 48 * 0.2667)
-                        .fill(Color.secondary.opacity(0.2))
-                        .frame(width: 48, height: 48)
-                }
-                Text(app.appName)
-                    .font(.system(size: 11))
-                    .lineLimit(1)
-                    .frame(width: 60)
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
-    // AllAppsListView: the full app list in the app-list sort order.
-    private var allAppsList: some View {
-        VStack(spacing: 0) {
-            ForEach(sortManager.sortedApps, id: \.self) { app in
-                Button { launch(app) } label: {
-                    HStack(spacing: 12) {
-                        if let icon = app.appInfo.iconIsDarkIcon(false) {
-                            IconImageView(icon: icon)
-                                .frame(width: 40, height: 40)
-                        } else {
-                            RoundedRectangle(cornerRadius: 40 * 0.2667)
-                                .fill(Color.secondary.opacity(0.2))
-                                .frame(width: 40, height: 40)
-                        }
-                        Text(app.displayName)
-                            .font(.subheadline)
-                            .lineLimit(1)
-                        Spacer()
-                        if isRunning(app) {
-                            Circle()
-                                .fill(Color.green)
-                                .frame(width: 8, height: 8)
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 6)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-
-    private func isRunning(_ app: LCAppModel) -> Bool {
-        guard let folderName = app.uiSelectedContainer?.folderName else { return false }
-        return dockManager.apps.contains { $0.appUUID == folderName }
-    }
-
-    /// Tap an app to launch it — runApp already brings a running
-    /// window to the front instead of relaunching (see
-    /// LCAppModel.runApp / bringExistingMultitaskWindowIfNeeded).
-    private func launch(_ app: LCAppModel) {
-        manager.closePanel()
-        Task { try? await app.runApp() }
     }
 
     // MARK: - Sources page

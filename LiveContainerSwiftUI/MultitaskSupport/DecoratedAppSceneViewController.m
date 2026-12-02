@@ -29,7 +29,12 @@
     [rootVC addChildViewController:self];
     
     _dataUUID = dataUUID;
-    _isMaximized = [NSUserDefaults.lcUserDefaults boolForKey:@"LCLaunchMultitaskMaximized"];
+    // v14: windows open maximised by default (like single-task
+    // mode). An absent key means YES — the Settings toggle
+    // (LCLaunchMultitaskMaximized, default ON) and this read stay
+    // in agreement. A saved per-app geometry still wins below.
+    _isMaximized = [NSUserDefaults.lcUserDefaults objectForKey:@"LCLaunchMultitaskMaximized"] == nil
+        ? YES : [NSUserDefaults.lcUserDefaults boolForKey:@"LCLaunchMultitaskMaximized"];
     _appSceneVC = [[AppSceneViewController alloc] initWithBundleId:bundleId dataUUID:dataUUID delegate:self];
     self.title = windowName;
     // 记住窗口位置: a saved geometry for this app wins over the

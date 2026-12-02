@@ -13,18 +13,19 @@
 //  conservative end classifier). One swipe fires at most once
 //  (liveFired latch + 0.35 s lock).
 //
-//  Why a plain pan, not UIScreenEdgePanGestureRecognizer: the
-//  Sources-panel outward flick can never trigger an edge-pan
-//  recognizer, and the Dock's cleanup used to delete every edge-pan
-//  recognizer on the key window. A plain pan is unaffected by that.
+//  Why a plain pan, not UIScreenEdgePanGestureRecognizer: an
+//  edge-pan recognizer only fires for swipes starting exactly on
+//  the edge and cannot judge our 44 pt zone, inward/outward
+//  direction and vertical band; and the Dock's cleanup used to
+//  delete every edge-pan recognizer on the key window. A plain
+//  pan is unaffected by that.
 //
 //  Rules (right-handed wording; every left/right direction mirrors
 //  when LCEdgeSwipeLeftHanded is on — the mirror of the enhanced
 //  build's default, which has no left-handed mode of its own):
 //  - Edge zone is 44 pt (enhanced): a swipe counts as an edge
 //    gesture when it starts within 44 pt of the edge. The 20 pt
-//    inner zone is kept for the App-panel live trigger and for the
-//    -3/-8 pt Sources end threshold (see below).
+//    inner zone is kept for the taskbar live trigger.
 //  - The swipe must also start inside the vertical trigger band
 //    (LCEdgeSwipeVerticalZone): full = whole edge height,
 //    middle = y 55%-93% of the screen (default — the enhanced
@@ -32,18 +33,14 @@
 //    A swipe starting outside the band is ignored entirely. This
 //    setting is OUR OWN — the enhanced build has no trigger-zone
 //    setting; its band is hardcoded.
-//  - Live triggers (while swiping): switch inward 24 pt,
-//    switch outward 6 pt, App-panel inward 30 pt (and the start
-//    must be inside the 20 pt inner zone), Sources outward 6 pt
-//    or a fast outward flick over 300 pt/s; drag from anywhere to
-//    the switch edge = next window (travel over 50 pt, landing
-//    within 30 pt of the edge). All distances are scaled by the
-//    sensitivity of that gesture: low x1.5, medium x1.0 (the
-//    enhanced build's own values), high x0.75.
-//  - End classifier (if the live path did not fire): switch
-//    inward 44 pt, switch outward 8 pt, App-panel inward 44 pt,
-//    Sources outward 3 pt (8 pt when the swipe started more than
-//    20 pt from the edge), same sensitivity scaling.
+//  - Live triggers (while swiping): toggle inward 24 pt,
+//    toggle outward 6 pt, taskbar inward 30 pt (and the start
+//    must be inside the 20 pt inner zone). All distances are
+//    scaled by the sensitivity of that gesture: low x1.5,
+//    medium x1.0 (the enhanced build's own values), high x0.75.
+//  - End classifier (if the live path did not fire): toggle
+//    inward 44 pt, toggle outward 8 pt, taskbar inward 44 pt,
+//    same sensitivity scaling.
 //  - Horizontal dominance: live 0.9 (1.5 when moving outward),
 //    end 0.8 inward / 0.4 outward.
 //  - Touch filtering (shouldReceive:): the recognizer must
@@ -51,18 +48,33 @@
 //    the screen (44 pt from either edge) belongs to the control;
 //    touches on sliders / scrubbers / seek bars / progress views
 //    never start a gesture (video progress bars are safe).
-//  - Panel gestures are judged first and consume the swipe. While
-//    a panel is open, no app switching happens (panel priority).
+//  - The taskbar gesture is judged first and consumes the swipe.
+//    While the taskbar is open, the toggle does nothing (panel
+//    priority).
 //  - Switch edge inward = previous running window, switch edge
 //    outward = next running window; a drag starting anywhere that
 //    ends at the switch edge = next window. With only ONE app
 //    open, the switch gesture minimizes it instead of doing
 //    nothing. Never launches an app that is not already running.
-//  - If no gesture matched and the Dock is hidden, an inward
-//    swipe from either edge (travel > 30 pt) reveals the Dock —
-//    the Dock's old slide-back, now a fallback here. (The enhanced
-//    build's "drag to edge = hide Dock" gesture stays removed:
-//    Zoe chose the direct hide switch only, v5.)
+//    (v14: replaced by the Show-Desktop toggle — see below.)
+//  - v14 Show-Desktop toggle (switch edge): ONE swipe from the
+//    switch edge minimizes every open window (back to the grid
+//    home) and remembers the frontmost window; the next swipe
+//    restores just that one window — like Windows "Show Desktop".
+//    Either direction (inward or outward) triggers it, with a
+//    medium haptic both ways. The old previous/next cycle and the
+//    drag-to-edge = next rule are gone. The switch edge is the
+//    left edge when left-handed, the right edge otherwise — read
+//    live from `leftHanded` on every gesture (never cached at
+//    install time), so flipping the left-handed switch in Settings
+//    swaps the edges immediately, no relaunch.
+//  - No gesture touches the Dock any more (v14): the Dock is
+//    fully controlled by the 隐藏快捷栏 switch (LCHideDock). The
+//    old slide-back (an edge swipe revealing a hidden Dock) and
+//    the old drag-to-edge = hide Dock gesture are both gone —
+//    Zoe chose the direct hide switch only (v5), and the
+//    slide-back fallback was removed with the Sources gesture
+//    in v14.
 //  - The yellow arc and the window-preview overview are NOT
 //    rebuilt here — they belong to the LCFloatingMenu bead
 //    plugin, not to the enhanced build's own gestures.
@@ -94,19 +106,10 @@ import UIKit
     /// it starts within this distance of the screen edge. 44 pt is
     /// the enhanced build's hardcoded edge zone (rea report §2.3.3).
     private static let edgeZone: CGFloat = 44
-    /// Inner zone (points): the App-panel live trigger requires the
-    /// swipe to start inside this zone, and the Sources end
-    /// threshold switches between -3/-8 pt at this distance.
-    /// Kept at 20 pt — the v1 grid-overshoot fix for panel swipes.
+    /// Inner zone (points): the taskbar live trigger requires the
+    /// swipe to start inside this zone. Kept at 20 pt — the v1
+    /// grid-overshoot fix for panel swipes.
     private static let innerZone: CGFloat = 20
-    /// Drag-to-edge: travel needed plus how close to the edge the
-    /// swipe must land (enhanced: 50 pt travel, landing within
-    /// 30 pt of the edge).
-    private static let dragToEdgeTravel: CGFloat = 50
-    private static let dragToEdgeLanding: CGFloat = 30
-    /// Velocity trigger for the fast outward flick (enhanced:
-    /// -300 pt/s). Only the Sources-panel outward flick uses it.
-    private static let flickVelocity: CGFloat = 300
     private static let switchLockInterval: TimeInterval = 0.35
 
     /// Live trigger distances (points, before sensitivity scaling)
@@ -114,15 +117,10 @@ import UIKit
     private static let liveSwitchInward: CGFloat = 24
     private static let liveSwitchOutward: CGFloat = 6
     private static let livePanelInward: CGFloat = 30
-    private static let livePanelOutward: CGFloat = 6
     /// End-classifier distances (points, before sensitivity scaling).
     private static let endSwitchInward: CGFloat = 44
     private static let endSwitchOutward: CGFloat = 8
     private static let endPanelInward: CGFloat = 44
-    /// Sources end threshold: 3 pt when the swipe started inside
-    /// the inner zone, 8 pt when it started further from the edge.
-    private static let endPanelOutwardNear: CGFloat = 3
-    private static let endPanelOutwardFar: CGFloat = 8
 
     // MARK: - State
 
@@ -151,6 +149,14 @@ import UIKit
             }
         }
     }
+
+    /// Show-Desktop toggle state (v14, in-memory only — it describes
+    /// the live window layout, so a stale value after a relaunch
+    /// would be wrong). allWindowsMinimized: the last toggle swipe
+    /// minimized every window; lastActiveWindowUUID: the frontmost
+    /// window at that moment, restored by the next swipe.
+    private var allWindowsMinimized = false
+    private var lastActiveWindowUUID: String?
 
     private override init() {
         super.init()
@@ -290,8 +296,8 @@ import UIKit
         return Self.sensitivityScale(for: level)
     }
 
-    /// App-panel (and Sources-panel) sensitivity scale, from the
-    /// three-level menu stored in the App Group. Default "medium".
+    /// Taskbar (App panel) sensitivity scale, from the three-level
+    /// menu stored in the App Group. Default "medium".
     private var panelSensitivityScale: CGFloat {
         Self.sensitivityScale(for: appPanelSensitivity)
     }
@@ -301,8 +307,8 @@ import UIKit
         UserDefaults.standard.string(forKey: Self.verticalZoneKey) ?? "middle"
     }
 
-    // App 面板 / 源面板 settings (App Group suite; step 2 will use
-    // these — the same @AppStorage defaults as the settings page).
+    // Taskbar (App panel) setting (App Group suite; the same
+    // @AppStorage default as the settings page).
     private var appPanelGestureEnabled: Bool {
         LCUtils.appGroupUserDefault.object(forKey: "LCPanelGestureApp") == nil
             ? true : LCUtils.appGroupUserDefault.bool(forKey: "LCPanelGestureApp")
@@ -310,21 +316,6 @@ import UIKit
 
     private var appPanelSensitivity: String {
         LCUtils.appGroupUserDefault.string(forKey: "LCPanelGestureAppSensitivity") ?? "medium"
-    }
-
-    private var sourcesPanelGestureEnabled: Bool {
-        // @AppStorage default is false; bool(forKey:) already returns
-        // false for a key the user never touched.
-        LCUtils.appGroupUserDefault.bool(forKey: "LCPanelGestureSources")
-    }
-
-    /// The 隐藏快捷栏 setting (App Group suite, default ON like the
-    /// settings page and MultitaskDockView.hideDockSetting). When ON,
-    /// the switch fully controls the Dock: no edge swipe brings it
-    /// back; only turning the switch OFF shows it again.
-    private var hideDockSetting: Bool {
-        LCUtils.appGroupUserDefault.object(forKey: "LCHideDock") == nil
-            ? true : LCUtils.appGroupUserDefault.bool(forKey: "LCHideDock")
     }
 
     // MARK: - Diagnostics (v12)
@@ -406,11 +397,13 @@ import UIKit
     // MARK: - Gesture judging
 
     /// The gesture the swipe resolved to, if any.
+    /// v14: switchPrevious / switchNext are gone — the switch edge
+    /// is now the Show-Desktop toggle (one swipe minimizes all,
+    /// the next restores the last window). toggleSourcesPanel is
+    /// gone too — the Sources-panel gesture was removed in v14.
     private enum GestureAction {
         case toggleAppPanel
-        case toggleSourcesPanel
-        case switchPrevious
-        case switchNext
+        case toggleDesktop
     }
 
     @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
@@ -460,8 +453,7 @@ import UIKit
     }
 
     /// End path (state .ended): if the live path did not fire, run
-    /// the larger, more conservative end classifier once. If that
-    /// also matches nothing, fall through to the Dock slide-back.
+    /// the larger, more conservative end classifier once.
     private func handlePanEnded(_ recognizer: UIPanGestureRecognizer, in window: UIWindow) {
         guard isVirtualWindowMode else { return }
         // Already fired live: one swipe = one action.
@@ -484,47 +476,49 @@ import UIKit
             return
         }
         log("ended action=nil start=\(pointString(start)) end=\(pointString(end)) dx=\(Int(dx)) dy=\(Int(dy))")
-        // No gesture matched: Dock slide-back fallback, but never
-        // while a panel is open (panel priority).
-        if !LCPanelManager.shared.isOpen {
-            revealHiddenDockIfNeeded(start: start, dx: dx, in: window)
-        }
+        // No gesture matched: nothing else to do. (v14: the old
+        // Dock slide-back fallback is gone — no swipe reveals a
+        // hidden Dock any more; only the 隐藏快捷栏 switch does.)
     }
 
     /// The single judging function, used by both the live path and
     /// the end classifier — only the thresholds differ. Directions
     /// are written right-handed; left/right mirror through
-    /// `leftHanded` (switch edge = left when left-handed, panel
-    /// edge = the opposite edge).
+    /// `leftHanded`, which is read live on EVERY call (a computed
+    /// property over UserDefaults — never cached at install time),
+    /// so flipping the left-handed switch in Settings swaps the
+    /// switch edge and the panel edge on the very next swipe, with
+    /// no relaunch and no recognizer re-install (the recognizer is
+    /// a direction-agnostic pan).
     ///
     /// Priority: panel gestures first (they consume the swipe), then
-    /// — only when no panel is open — the switch gestures and the
-    /// drag-to-edge rule.
+    /// — only when no panel is open — the Show-Desktop toggle.
     private func evaluateGesture(start: CGPoint, end: CGPoint, dx: CGFloat, dy: CGFloat,
                                  velocity: CGPoint, width: CGFloat, live: Bool) -> GestureAction? {
         let switchEdgeIsLeft = leftHanded
         let panelEdgeIsLeft = !leftHanded
 
-        // MARK: Panel gestures (panel edge)
+        // MARK: Taskbar gesture (panel edge)
         let fromPanelEdge = panelEdgeIsLeft
             ? start.x <= Self.edgeZone
             : start.x >= width - Self.edgeZone
         if fromPanelEdge {
             let movingInward = panelEdgeIsLeft ? dx > 0 : dx < 0
-            let movingOutward = !movingInward
             let inInnerZone = panelEdgeIsLeft
                 ? start.x <= Self.innerZone
                 : start.x >= width - Self.innerZone
             if movingInward, appPanelGestureEnabled {
                 // Horizontal dominance: live 0.9, end 0.8.
                 let dominant = live ? abs(dx) >= 0.9 * abs(dy) : abs(dx) > 0.8 * abs(dy)
-                // App panel requires the swipe to start inside the
+                // Taskbar requires the swipe to start inside the
                 // 20 pt inner zone on the live path (enhanced live
                 // path). At the end of the gesture, starting anywhere
                 // inside the 44 pt edge zone is enough — the enhanced
                 // end classifier is just 44 pt of travel, so a swipe
                 // that starts a little further from the edge still
-                // opens the panel once it has travelled far enough.
+                // opens the taskbar once it has travelled far enough.
+                // (v14: the outward flick that used to open the
+                // Sources panel is gone — no outward branch here.)
                 let threshold = (live ? Self.livePanelInward : Self.endPanelInward)
                     * panelSensitivityScale
                 let zoneOK = live ? inInnerZone : true
@@ -532,94 +526,54 @@ import UIKit
                     return .toggleAppPanel
                 }
             }
-            if movingOutward, sourcesPanelGestureEnabled {
-                // Horizontal dominance: live 1.5 (outward is stricter),
-                // end 0.4.
-                let dominant = live ? abs(dx) >= 1.5 * abs(dy) : abs(dx) > 0.4 * abs(dy)
-                let outwardVelocity = panelEdgeIsLeft ? -velocity.x : velocity.x
-                if live {
-                    // Live: 6 pt of travel, or a fast outward flick
-                    // (over 300 pt/s with more than 2 pt of travel).
-                    let distanceThreshold = Self.livePanelOutward * panelSensitivityScale
-                    let flick = outwardVelocity > Self.flickVelocity && abs(dx) > 2
-                    if dominant && (abs(dx) > distanceThreshold || flick) {
-                        return .toggleSourcesPanel
-                    }
-                } else {
-                    // End classifier: 3 pt when the swipe started
-                    // inside the inner zone, 8 pt when it started
-                    // further from the edge (enhanced -3/-8 rule).
-                    let base = inInnerZone ? Self.endPanelOutwardNear : Self.endPanelOutwardFar
-                    if dominant, abs(dx) > base * panelSensitivityScale {
-                        return .toggleSourcesPanel
-                    }
-                }
-            }
         }
 
         // MARK: Panel open blocks switching (enhanced: panel priority)
         if LCPanelManager.shared.isOpen { return nil }
 
-        // MARK: Switch gestures (switch edge)
+        // MARK: Switch edge — Show-Desktop toggle (v14)
+        // The old previous/next cycle is gone. One swipe from the
+        // switch edge toggles: minimize every open window (back to
+        // the grid home) or restore the last active window. Either
+        // direction triggers it — a toggle has no direction — and
+        // each direction keeps its own existing thresholds
+        // (inward: live 24 / end 44 pt; outward: live 6 / end 8 pt,
+        // scaled by the switch sensitivity) and dominance (inward
+        // live 0.9 / end 0.8; outward live 1.5 / end 0.4 — outward
+        // stays stricter so a stray outward flick cannot minimise
+        // everything). The old "drag from anywhere to the switch
+        // edge = next window" rule is gone with the cycle.
         if switchAppEnabled {
             let fromSwitchEdge = switchEdgeIsLeft
                 ? start.x <= Self.edgeZone
                 : start.x >= width - Self.edgeZone
-            let movingInward = switchEdgeIsLeft ? dx > 0 : dx < 0
             if fromSwitchEdge {
-                if movingInward {
-                    // Inward from the switch edge = previous window.
-                    let dominant = live ? abs(dx) >= 0.9 * abs(dy) : abs(dx) > 0.8 * abs(dy)
-                    let threshold = (live ? Self.liveSwitchInward : Self.endSwitchInward)
-                        * switchSensitivityScale
-                    if dominant, abs(dx) > threshold {
-                        return .switchPrevious
-                    }
-                } else {
-                    // Outward from the switch edge = next window.
-                    let dominant = live ? abs(dx) >= 1.5 * abs(dy) : abs(dx) > 0.4 * abs(dy)
-                    let threshold = (live ? Self.liveSwitchOutward : Self.endSwitchOutward)
-                        * switchSensitivityScale
-                    if dominant, abs(dx) > threshold {
-                        return .switchNext
-                    }
-                }
-            }
-            // Drag from anywhere ending at the switch edge = next
-            // window (enhanced: over 50 pt of travel, landing within
-            // 30 pt of the edge). The start must not be on the switch
-            // edge itself — those swipes are handled above.
-            if !fromSwitchEdge {
-                let endsAtSwitchEdge = switchEdgeIsLeft
-                    ? end.x <= Self.dragToEdgeLanding
-                    : end.x >= width - Self.dragToEdgeLanding
-                let movingTowardSwitchEdge = switchEdgeIsLeft ? dx < 0 : dx > 0
-                let dominant = live ? abs(dx) >= 0.9 * abs(dy) : abs(dx) > 0.8 * abs(dy)
-                if endsAtSwitchEdge, movingTowardSwitchEdge, dominant,
-                   abs(dx) > Self.dragToEdgeTravel * switchSensitivityScale {
-                    return .switchNext
+                let movingInward = switchEdgeIsLeft ? dx > 0 : dx < 0
+                let dominant = movingInward
+                    ? (live ? abs(dx) >= 0.9 * abs(dy) : abs(dx) > 0.8 * abs(dy))
+                    : (live ? abs(dx) >= 1.5 * abs(dy) : abs(dx) > 0.4 * abs(dy))
+                let threshold = movingInward
+                    ? (live ? Self.liveSwitchInward : Self.endSwitchInward)
+                    : (live ? Self.liveSwitchOutward : Self.endSwitchOutward)
+                if dominant, abs(dx) > threshold * switchSensitivityScale {
+                    return .toggleDesktop
                 }
             }
         }
         return nil
     }
 
-    /// Performs a judged gesture action. Panel toggles and switches
-    /// share the 0.35 s lock, so one swipe can never fire twice.
+    /// Performs a judged gesture action. Panel toggles and the
+    /// desktop toggle share the 0.35 s lock, so one swipe can never
+    /// fire twice.
     private func perform(_ action: GestureAction) {
         switch action {
         case .toggleAppPanel:
             guard Date() >= lockedUntil else { return }
             lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
             LCPanelManager.shared.togglePanel(.app)
-        case .toggleSourcesPanel:
-            guard Date() >= lockedUntil else { return }
-            lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
-            LCPanelManager.shared.togglePanel(.sources)
-        case .switchPrevious:
-            switchWindow(next: false)
-        case .switchNext:
-            switchWindow(next: true)
+        case .toggleDesktop:
+            toggleDesktop()
         }
     }
 
@@ -639,40 +593,35 @@ import UIKit
         }
     }
 
-    /// The Dock's old slide-back: when the Dock is hidden, an inward
-    /// swipe from either edge (travel past the Dock's 30 pt threshold)
-    /// reveals it. Only runs when no switch gesture matched.
-    private func revealHiddenDockIfNeeded(start: CGPoint, dx: CGFloat, in window: UIWindow) {
-        // MultitaskDockManager is iOS 16+ only (deployment target is
-        // iOS 15): on iOS 15 the Dock slide-back simply does not happen.
-        guard #available(iOS 16.0, *) else { return }
-        let dock = MultitaskDockManager.shared
-        guard dock.isDockHidden else { return }
-        // v12: the 隐藏快捷栏 switch fully controls the Dock. When
-        // it is ON, an edge swipe must not bring the Dock back; only
-        // turning the switch OFF shows it again.
-        guard !hideDockSetting else { return }
-        let width = window.bounds.width
-        let zone = Self.edgeZone
-        let fromLeftEdge = start.x <= zone
-        let fromRightEdge = start.x >= width - zone
-        guard fromLeftEdge || fromRightEdge else { return }
-        let movingInward = (fromLeftEdge && dx > 0) || (fromRightEdge && dx < 0)
-        guard movingInward else { return }
-        guard abs(dx) > MultitaskDockManager.Constants.edgeSwipeThreshold else { return }
-        dock.showDockFromHidden()
-    }
-
-    // MARK: - Switch app (running windows only, never launches)
+    // MARK: - Show-Desktop toggle (v14) + window lookup (D)
 
     /// UUID of the frontmost visible window, or nil when the app list
     /// is showing (no window frontmost).
+    ///
+    /// v14 (D — the v13 log root cause): the old implementation
+    /// matched the hierarchy view against the model's stored view
+    /// by identity (`$0.view === view`). That fails whenever the
+    /// model holds a stale or nil view — e.g. the native-window
+    /// path registers view=nil first, or a re-created window brings
+    /// a new view object while the model keeps the old one — and
+    /// then currentUUID is nil inside a guest app even though a
+    /// window is frontmost. The new implementation reads the UUID
+    /// from the LIVE hierarchy instead: the frontmost visible
+    /// subview's own view-controller carries its dataUUID (the same
+    /// mapping VirtualWindowsHostView uses for status-bar taps:
+    /// frontmost view -> _viewDelegate -> DecoratedAppSceneViewController).
+    /// The identity match stays as a fallback, then the persisted
+    /// last-switched UUID.
     private func currentWindowUUID() -> String? {
         // MultitaskDockManager is iOS 16+ only; on iOS 15 there is no
         // frontmost window to report.
         guard #available(iOS 16.0, *) else { return nil }
         let dock = MultitaskDockManager.shared
         for view in dock.windowHostingView.subviews.reversed() where !view.isHidden {
+            if let vc = view._viewDelegate() as? DecoratedAppSceneViewController,
+               let uuid = vc.dataUUID, !uuid.isEmpty {
+                return uuid
+            }
             if let uuid = dock.apps.first(where: { $0.view === view })?.appUUID {
                 return uuid
             }
@@ -680,71 +629,81 @@ import UIKit
         return nil
     }
 
-    private func switchWindow(next: Bool) {
-        // MultitaskDockManager is iOS 16+ only; on iOS 15 there are no
-        // multitask windows to switch between.
+    /// Show-Desktop toggle (v14): one swipe from the switch edge
+    /// minimizes every open window (back to the grid home) and
+    /// remembers the frontmost window; the next swipe restores just
+    /// that one window — like Windows "Show Desktop". Both
+    /// directions fire a medium haptic, and the 0.35 s lock gates
+    /// the toggle so one swipe can never fire twice.
+    private func toggleDesktop() {
+        // MultitaskDockManager is iOS 16+ only; on iOS 15 there are
+        // no multitask windows to toggle.
         guard #available(iOS 16.0, *) else { return }
         // Panel priority (enhanced): while a panel is open, the
-        // switch gesture does nothing. (evaluateGesture already
-        // enforces this; the guard here is defence in depth.)
+        // toggle does nothing. (evaluateGesture already enforces
+        // this; the guard here is defence in depth.)
         guard !LCPanelManager.shared.isOpen else {
-            log("switch NO-OP panel-open")
+            log("desktop-toggle NO-OP panel-open")
             return
         }
-        // One swipe = one switch (0.35 s lock). The lock lives here so
-        // it only gates switching, never the Dock slide-back fallback.
+        // One swipe = one toggle (0.35 s lock).
         guard Date() >= lockedUntil else {
-            log("switch NO-OP locked")
+            log("desktop-toggle NO-OP locked")
             return
         }
         let dock = MultitaskDockManager.shared
         let apps = dock.apps
         // No window at all: nothing to do.
         guard !apps.isEmpty else {
-            log("switch NO-OP no-apps")
+            log("desktop-toggle NO-OP no-apps")
             return
         }
-        // Exactly one app open (enhanced): the switch gesture
-        // minimizes it when it is the frontmost window, and brings
-        // it forward when it is not.
-        if apps.count == 1 {
-            let single = apps[0]
-            let currentUUID = currentWindowUUID()
-            log("switch 1-app currentUUID=\(currentUUID ?? "nil") single=\(single.appUUID)")
-            lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
-            if currentUUID == single.appUUID {
-                minimizeWindow(uuid: single.appUUID)
-            } else {
-                _ = dock.bringMultitaskViewToFront(uuid: single.appUUID)
-            }
-            return
-        }
-        let currentUUID = currentWindowUUID() ?? lastSwitchedUUID ?? apps.last?.appUUID
-        log("switch currentUUID=\(currentUUID ?? "nil") apps=\(apps.count) next=\(next)")
-        let currentIndex = currentUUID.flatMap { uuid in
-            apps.firstIndex(where: { $0.appUUID == uuid })
-        } ?? (apps.count - 1)
-        let targetIndex = next
-            ? (currentIndex + 1) % apps.count
-            : (currentIndex - 1 + apps.count) % apps.count
-        let target = apps[targetIndex]
-        // Already on it (can happen when the fallback resolved to the
-        // current window): do nothing instead of re-animating it.
-        guard target.appUUID != currentUUID else {
-            log("switch NO-OP target==current uuid=\(target.appUUID)")
-            return
+        // Self-heal: if a window is frontmost (opened or brought
+        // forward by another path after a minimize-all), the stored
+        // state is stale — a frontmost window means we are NOT in
+        // the minimized state, so this swipe must minimize.
+        if allWindowsMinimized, currentWindowUUID() != nil {
+            allWindowsMinimized = false
         }
         lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
-        lastSwitchedUUID = target.appUUID
-        // Switching apps closes an open panel, so it does not linger
-        // over the newly-front window.
-        LCPanelManager.shared.closePanel()
-        _ = dock.bringMultitaskViewToFront(uuid: target.appUUID)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        if !allWindowsMinimized {
+            // Minimize all: remember the frontmost window first so
+            // the next swipe can restore exactly it (not all windows).
+            lastActiveWindowUUID = currentWindowUUID() ?? lastSwitchedUUID ?? apps.last?.appUUID
+            log("desktop-toggle minimize-all count=\(apps.count) lastActive=\(lastActiveWindowUUID ?? "nil")")
+            for app in apps {
+                minimizeWindow(uuid: app.appUUID)
+            }
+            allWindowsMinimized = true
+        } else {
+            // Restore: only the last active window, not all of them.
+            // If it is gone (auto-closed while minimized), fall back
+            // to the most recently opened window.
+            let uuid = lastActiveWindowUUID ?? apps.last?.appUUID
+            log("desktop-toggle restore uuid=\(uuid ?? "nil")")
+            if let uuid, dock.bringMultitaskViewToFront(uuid: uuid) {
+                log("desktop-toggle restore ok uuid=\(uuid)")
+            } else if let fallback = apps.last?.appUUID, fallback != uuid {
+                log("desktop-toggle restore fallback uuid=\(fallback)")
+                _ = dock.bringMultitaskViewToFront(uuid: fallback)
+            } else {
+                log("desktop-toggle restore FAILED uuid=\(uuid ?? "nil")")
+            }
+            allWindowsMinimized = false
+        }
     }
 
     /// Minimizes one running window through its view delegate —
     /// the same path MultitaskDockManager.minimizeAllWindows uses
     /// (DecoratedAppSceneViewController.minimizeWindow).
+    ///
+    /// v14 (D): the delegate path used to fail SILENTLY when the
+    /// model view was stale or nil (the v13 log symptom: the
+    /// minimize ran over and over with no visible effect). It now
+    /// falls back to hiding the view directly and recording the
+    /// same minimized bookkeeping minimizeWindow records, so
+    /// power-saving / auto-close stay consistent.
     private func minimizeWindow(uuid: String) {
         guard #available(iOS 16.0, *) else { return }
         let dock = MultitaskDockManager.shared
@@ -752,12 +711,40 @@ import UIKit
             log("minimize FAILED no-app uuid=\(uuid)")
             return
         }
-        guard let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController else {
-            log("minimize FAILED no-delegate uuid=\(uuid) viewNil=\(app.view == nil)")
+        if let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController {
+            log("minimize called uuid=\(uuid)")
+            vc.minimizeWindow()
             return
         }
-        log("minimize called uuid=\(uuid)")
-        vc.minimizeWindow()
+        guard let view = app.view else {
+            log("minimize FAILED no-view uuid=\(uuid)")
+            return
+        }
+        log("minimize fallback hide-view uuid=\(uuid)")
+        view.layer.removeAllAnimations()
+        view.alpha = 0
+        view.isHidden = true
+        view.transform = .identity
+        if let superview = view.superview {
+            superview.sendSubviewToBack(view)
+        }
+        recordMinimized(bundleId: app.appInfo?.bundleIdentifier())
+    }
+
+    /// Records a minimized window the same way
+    /// DecoratedAppSceneViewController.minimizeWindow does, so the
+    /// keep-alive power-saving skip and the auto-close timer see it.
+    private func recordMinimized(bundleId: String?) {
+        guard let bundleId = bundleId, !bundleId.isEmpty else { return }
+        let defaults = LCUtils.appGroupUserDefault
+        var minimised = defaults.array(forKey: "LCMinimizedAppBundlePaths") as? [String] ?? []
+        if !minimised.contains(bundleId) {
+            minimised.append(bundleId)
+            defaults.set(minimised, forKey: "LCMinimizedAppBundlePaths")
+        }
+        var minimisedAt = defaults.dictionary(forKey: "LCMinimizedAtTimestamps") ?? [:]
+        minimisedAt[bundleId] = Date().timeIntervalSince1970
+        defaults.set(minimisedAt, forKey: "LCMinimizedAtTimestamps")
     }
 
     // MARK: - UIGestureRecognizerDelegate

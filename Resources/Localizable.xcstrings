@@ -21476,6 +21476,40 @@
         }
       }
     },
+    "lc.settings.taskbarWidth" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taskbar Width"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任务栏宽度"
+          }
+        }
+      }
+    },
+    "lc.settings.taskbarWidthFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Width of the glass taskbar that slides out from the edge (64–120 pt, default 80). It holds one column of running-app icons."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从边缘滑出的玻璃任务栏宽度（64–120pt，默认 80pt），里面是一列正在运行的应用图标。"
+          }
+        }
+      }
+    },
     "lc.settings.dontSign" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34037,13 +34071,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mirror left and right edge-swipe directions for left-handed use. Up and down gestures are unchanged. This mirrors the enhanced build's default mapping (left = panels, right = switching); the enhanced build itself has no left-handed mode."
+            "value" : "Mirror left and right edge-swipe directions for left-handed use. Up and down gestures are unchanged. With this on, the left edge is the Show Desktop toggle and the right edge opens the taskbar; with it off, the two edges swap. This mirrors the enhanced build's default mapping (left = panels, right = switching); the enhanced build itself has no left-handed mode."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "左右边缘滑动的方向按左手习惯镜像，上下手势不变。这是对增强版默认方向（左=面板、右=切换）的镜像，增强版本身没有左手模式。"
+            "value" : "左右边缘滑动的方向按左手习惯镜像，上下手势不变。打开时左缘是显示桌面开关、右缘是任务栏；关掉时两边对调。这是对增强版默认方向（左=面板、右=切换）的镜像，增强版本身没有左手模式。"
           }
         }
       }
@@ -34258,13 +34292,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remember window position: when an app window is closed, its size, position and fullscreen state are remembered and restored next time. Edge-gesture switches and sensitivities live in “Gesture Control”: three gestures (App Panel / Sources Panel / Switch App), each with its own switch and sensitivity (low = fewer accidental triggers, high = easier to trigger)."
+            "value" : "Remember window position: when an app window is closed, its size, position and fullscreen state are remembered and restored next time. Edge-gesture switches and sensitivities live in “Gesture Control”: two gestures (Taskbar / Show Desktop Toggle), each with its own switch and sensitivity (low = fewer accidental triggers, high = easier to trigger)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "记住窗口位置：关掉 App 窗口时记下它的大小、位置和全屏状态，下次打开自动还原。边缘手势的开关和灵敏度都在「手势控制」里：三项手势（App 面板 / 源面板 / 切换应用）各自独立开关、各自一份灵敏度（低档更防误触、高档更好触发）。"
+            "value" : "记住窗口位置：关掉 App 窗口时记下它的大小、位置和全屏状态，下次打开自动还原。边缘手势的开关和灵敏度都在「手势控制」里：两项手势（任务栏 / 显示桌面开关）各自独立开关、各自一份灵敏度（低档更防误触、高档更好触发）。"
           }
         }
       }
@@ -34309,13 +34343,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "App Panel Gesture"
+            "value" : "Taskbar Gesture"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "App 面板手势"
+            "value" : "任务栏手势"
           }
         }
       }
@@ -34326,13 +34360,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag inward from the left edge (finger moves right) to open or close the App panel. Triggers after 30 pt of travel. Sensitivity scales the trigger distance: Low ×1.5 (harder to trigger), Medium ×1.0, High ×0.75 (easier to trigger). Switching back to the App panel from the Sources panel is covered here too."
+            "value" : "Drag inward from the left edge (finger moves right) to slide out the glass taskbar with the running apps. Triggers after 30 pt of travel. Tap an icon to switch to that app; tap the × on an icon to close it; tap anywhere else to hide the taskbar and return to fullscreen. Sensitivity scales the trigger distance: Low ×1.5 (harder to trigger), Medium ×1.0, High ×0.75 (easier to trigger)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "左边缘向内拖（手指右移）打开或关闭 App 面板，滑动 30pt 后触发。灵敏度按比例缩放触发距离：低 ×1.5（更难触发）、中 ×1.0、高 ×0.75（更容易触发）。面板打开时从源面板切回 App 面板也归这项管。"
+            "value" : "左边缘向内拖（手指右移）滑出玻璃任务栏，里面是正在运行的应用，滑动 30pt 后触发。点图标切换到该应用；点图标右上角的 × 关闭它；点任务栏以外的任意位置，任务栏自动隐藏并回到全屏。灵敏度按比例缩放触发距离：低 ×1.5（更难触发）、中 ×1.0、高 ×0.75（更容易触发）。"
           }
         }
       }
@@ -34343,64 +34377,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag inward from the right edge (finger moves left) to open or close the App panel. Triggers after 30 pt of travel. Sensitivity scales the trigger distance: Low ×1.5 (harder to trigger), Medium ×1.0, High ×0.75 (easier to trigger). Switching back to the App panel from the Sources panel is covered here too."
+            "value" : "Drag inward from the right edge (finger moves left) to slide out the glass taskbar with the running apps. Triggers after 30 pt of travel. Tap an icon to switch to that app; tap the × on an icon to close it; tap anywhere else to hide the taskbar and return to fullscreen. Sensitivity scales the trigger distance: Low ×1.5 (harder to trigger), Medium ×1.0, High ×0.75 (easier to trigger)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "右边缘向内拖（手指左移）打开或关闭 App 面板，滑动 30pt 后触发。灵敏度按比例缩放触发距离：低 ×1.5（更难触发）、中 ×1.0、高 ×0.75（更容易触发）。面板打开时从源面板切回 App 面板也归这项管。"
-          }
-        }
-      }
-    },
-    "lc.gesture.sourcesPanel" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sources Panel Gesture"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "源面板手势"
-          }
-        }
-      }
-    },
-    "lc.gesture.sourcesPanelDesc" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Flick outward from the left edge (finger moves left) to open or close the Sources panel. Triggers after 6 pt of travel, or a fast flick over 300 pt/s. Switching from the App panel to the Sources panel is covered here too."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "左边缘向外弹（手指左移）打开或关闭源面板，滑动 6pt 或快速甩出（速度超过 300pt/s）即触发。面板打开时从 App 面板切去源面板也归这项管。"
-          }
-        }
-      }
-    },
-    "lc.gesture.sourcesPanelDescLeft" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Flick outward from the right edge (finger moves right) to open or close the Sources panel. Triggers after 6 pt of travel, or a fast flick over 300 pt/s. Switching from the App panel to the Sources panel is covered here too."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "右边缘向外弹（手指右移）打开或关闭源面板，滑动 6pt 或快速甩出（速度超过 300pt/s）即触发。面板打开时从 App 面板切去源面板也归这项管。"
+            "value" : "右边缘向内拖（手指左移）滑出玻璃任务栏，里面是正在运行的应用，滑动 30pt 后触发。点图标切换到该应用；点图标右上角的 × 关闭它；点任务栏以外的任意位置，任务栏自动隐藏并回到全屏。灵敏度按比例缩放触发距离：低 ×1.5（更难触发）、中 ×1.0、高 ×0.75（更容易触发）。"
           }
         }
       }
@@ -34411,13 +34394,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Switch App Gesture"
+            "value" : "Show Desktop Toggle"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "切换应用手势"
+            "value" : "显示桌面开关"
           }
         }
       }
@@ -34428,13 +34411,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Slide inward from the right edge for the previous app (24 pt of travel), outward for the next open app (6 pt); a fast flick also triggers. Dragging from anywhere to the right edge switches to the next app (over 50 pt of travel, landing within 30 pt of the edge). With only one app open, the switch gesture minimizes it instead. Sensitivity scales the trigger distance: Low ×1.5 (harder to trigger), Medium ×1.0, High ×0.75 (easier to trigger)."
+            "value" : "Swipe once from the right edge to minimize all open windows and return to the grid home; swipe again to restore the last window — like Show Desktop on Windows. Either direction works (inward: 24 pt of travel; outward: 6 pt). A medium haptic plays each way. Sensitivity scales the trigger distance: Low ×1.5 (harder to trigger), Medium ×1.0, High ×0.75 (easier to trigger)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "右边缘向内滑切上一个（滑动 24pt）、向外滑切下一个已打开的 App（滑动 6pt），快速甩出也会触发；任意位置起手拖到右边缘 = 下一个（滑动超过 50pt、落点距边缘 30pt 内）。只开一个 App 时，切换手势改为把它最小化。灵敏度按比例缩放触发距离：低 ×1.5（更难触发）、中 ×1.0、高 ×0.75（更容易触发）。"
+            "value" : "从右边缘滑一次，最小化全部已打开窗口、回到网格主页；再滑一次，复位到上次那个窗口——像 Windows 的显示桌面。向内向外都能触发（向内滑动 24pt、向外 6pt），每次都有一次中度震动。灵敏度按比例缩放触发距离：低 ×1.5（更难触发）、中 ×1.0、高 ×0.75（更容易触发）。"
           }
         }
       }
@@ -34445,64 +34428,30 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Slide inward from the left edge for the previous app (24 pt of travel), outward for the next open app (6 pt); a fast flick also triggers. Dragging from anywhere to the left edge switches to the next app (over 50 pt of travel, landing within 30 pt of the edge). With only one app open, the switch gesture minimizes it instead. Sensitivity scales the trigger distance: Low ×1.5 (harder to trigger), Medium ×1.0, High ×0.75 (easier to trigger)."
+            "value" : "Swipe once from the left edge to minimize all open windows and return to the grid home; swipe again to restore the last window — like Show Desktop on Windows. Either direction works (inward: 24 pt of travel; outward: 6 pt). A medium haptic plays each way. Sensitivity scales the trigger distance: Low ×1.5 (harder to trigger), Medium ×1.0, High ×0.75 (easier to trigger)."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "左边缘向内滑切上一个（滑动 24pt）、向外滑切下一个已打开的 App（滑动 6pt），快速甩出也会触发；任意位置起手拖到左边缘 = 下一个（滑动超过 50pt、落点距边缘 30pt 内）。只开一个 App 时，切换手势改为把它最小化。灵敏度按比例缩放触发距离：低 ×1.5（更难触发）、中 ×1.0、高 ×0.75（更容易触发）。"
+            "value" : "从左边缘滑一次，最小化全部已打开窗口、回到网格主页；再滑一次，复位到上次那个窗口——像 Windows 的显示桌面。向内向外都能触发（向内滑动 24pt、向外 6pt），每次都有一次中度震动。灵敏度按比例缩放触发距离：低 ×1.5（更难触发）、中 ×1.0、高 ×0.75（更容易触发）。"
           }
         }
       }
     },
-    "lc.gesture.hideDock" : {
+    "lc.taskbar.closeAll" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hide Dock Gesture"
+            "value" : "Close All"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "隐藏快捷栏手势"
-          }
-        }
-      }
-    },
-    "lc.gesture.hideDockDesc" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drag from anywhere to the left edge to collapse the dock."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "任意位置起手拖到左边缘，收起快捷栏。"
-          }
-        }
-      }
-    },
-    "lc.gesture.hideDockDescLeft" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Drag from anywhere to the right edge to collapse the dock."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "任意位置起手拖到右边缘，收起快捷栏。"
+            "value" : "全部关闭"
           }
         }
       }
@@ -34683,13 +34632,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When off, all built-in edge gestures are disabled (switch apps, App panel, Sources panel, Dock slide-back) and the edge is left to the bead plugin. Turn it off while the bead plugin is installed; turn it back on after removing the bead."
+            "value" : "When off, all built-in edge gestures are disabled (Show Desktop toggle, taskbar) and the edge is left to the bead plugin. Turn it off while the bead plugin is installed; turn it back on after removing the bead."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "关闭后，全部内置边缘手势都会停用（切换应用、App 面板、源面板、Dock 滑回），边缘交给微珠插件。装了微珠时建议关闭；卸载微珠后再打开。"
+            "value" : "关闭后，全部内置边缘手势都会停用（显示桌面开关、任务栏），边缘交给微珠插件。装了微珠时建议关闭；卸载微珠后再打开。"
           }
         }
       }

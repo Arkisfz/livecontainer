@@ -26,13 +26,15 @@ import SwiftUI
 struct LCMultitaskSettingView: View {
     @AppStorage("LCMultitaskMode", store: LCUtils.appGroupUserDefault) var multitaskMode: MultitaskMode = .virtualWindow
     @AppStorage("LCLaunchInMultitaskMode") var launchInMultitaskMode = false
-    @AppStorage("LCLaunchMultitaskMaximized") var launchMultitaskMaximized = false
+    @AppStorage("LCLaunchMultitaskMaximized") var launchMultitaskMaximized = true
     @AppStorage("LCMultitaskBottomWindowBar", store: LCUtils.appGroupUserDefault) var bottomWindowBar = false
     @AppStorage("LCAutoEndPiP", store: LCUtils.appGroupUserDefault) var autoEndPiP = false
     @AppStorage("LCSkipTerminatedScreen", store: LCUtils.appGroupUserDefault) var skipTerminatedScreen = false
     @AppStorage("LCRestartTerminatedApp", store: LCUtils.appGroupUserDefault) var restartTerminatedApp = false
     @AppStorage("LCMaxOneAppOnStage", store: LCUtils.appGroupUserDefault) var onlyOneAppOnStage = false
     @AppStorage("LCDockWidth", store: LCUtils.appGroupUserDefault) var dockWidth: Double = 80
+    // Taskbar width (v14, E): slim default 80 pt, adjustable 64-120 pt.
+    @AppStorage("LCTaskbarWidth", store: LCUtils.appGroupUserDefault) var taskbarWidth: Double = 80
     @AppStorage("LCHideCollapsedDock", store: LCUtils.appGroupUserDefault) var hideCollapsedDock: Bool = false
     @AppStorage("LCRedirectURLToHost", store: LCUtils.appGroupUserDefault) var redirectURLToHost = false
 
@@ -179,6 +181,7 @@ struct LCMultitaskSettingView: View {
     @ViewBuilder
     private var dockSection: some View {
         if matchesAny(["lc.settings.dockWidth".loc,
+                       "lc.settings.taskbarWidth".loc,
                        "lc.settings.hideCollapsedDock".loc,
                        "lc.multitask.hideDock".loc]) {
             SettingsCard {
@@ -199,6 +202,25 @@ struct LCMultitaskSettingView: View {
                     .padding(.vertical, 8)
                     SettingsRowDivider()
                 }
+                // Taskbar width (v14): same slider pattern as the
+                // Dock width above; slim default 80 pt, range 64-120.
+                if matchesTitle("lc.settings.taskbarWidth".loc) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 12) {
+                            SettingsIcon(systemName: "sidebar.right", color: .blue)
+                            Text("lc.settings.taskbarWidth".loc)
+                            Spacer()
+                            Text("\(Int(taskbarWidth))px")
+                                .foregroundStyle(.secondary)
+                        }
+                        Slider(value: $taskbarWidth, in: 64...120) {
+                            Text("lc.settings.taskbarWidth".loc)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    SettingsRowDivider()
+                }
                 if matchesTitle("lc.settings.hideCollapsedDock".loc) {
                     toggleRow("lc.settings.hideCollapsedDock".loc,
                               icon: "eye.slash", color: .gray, isOn: $hideCollapsedDock)
@@ -209,6 +231,7 @@ struct LCMultitaskSettingView: View {
                               icon: "eye.slash", color: .red, isOn: $hideDock)
                 }
             }
+            SettingsSectionFooter(text: "lc.settings.taskbarWidthFooter".loc)
             .padding(.top, 18)
         }
     }
