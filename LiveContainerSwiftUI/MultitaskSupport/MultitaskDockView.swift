@@ -870,6 +870,12 @@ class AppInfoProvider {
     
     @objc public func showDockFromHidden() {
         DispatchQueue.main.async {
+            // v12: the 隐藏快捷栏 switch fully controls the Dock.
+            // When the setting is ON, nothing brings the Dock back —
+            // not the edge swipe, not swiping the Dock itself. Only
+            // turning the switch OFF (userDefaultsDidChange) shows
+            // it again.
+            guard !self.hideDockSetting else { return }
             self.isDockHidden = false
             self.updateDockFrame()
             self.setupEdgeGestureRecognizers()

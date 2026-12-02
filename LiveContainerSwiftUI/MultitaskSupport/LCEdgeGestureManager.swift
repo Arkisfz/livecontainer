@@ -300,6 +300,15 @@ import UIKit
         LCUtils.appGroupUserDefault.bool(forKey: "LCPanelGestureSources")
     }
 
+    /// The 隐藏快捷栏 setting (App Group suite, default ON like the
+    /// settings page and MultitaskDockView.hideDockSetting). When ON,
+    /// the switch fully controls the Dock: no edge swipe brings it
+    /// back; only turning the switch OFF shows it again.
+    private var hideDockSetting: Bool {
+        LCUtils.appGroupUserDefault.object(forKey: "LCHideDock") == nil
+            ? true : LCUtils.appGroupUserDefault.bool(forKey: "LCHideDock")
+    }
+
     // MARK: - Diagnostics (v12)
 
     /// Log file for edge-gesture judgments (Documents/LCEdgeGesture.log).
@@ -593,6 +602,10 @@ import UIKit
         guard #available(iOS 16.0, *) else { return }
         let dock = MultitaskDockManager.shared
         guard dock.isDockHidden else { return }
+        // v12: the 隐藏快捷栏 switch fully controls the Dock. When
+        // it is ON, an edge swipe must not bring the Dock back; only
+        // turning the switch OFF shows it again.
+        guard !hideDockSetting else { return }
         let width = window.bounds.width
         let zone = Self.edgeZone
         let fromLeftEdge = start.x <= zone
