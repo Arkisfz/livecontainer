@@ -211,8 +211,10 @@ struct LCPanelRootView: View {
         // Floating card (v12): height capped so the drawer sits
         // between the top/bottom insets; the ScrollView inside
         // appPageContent scrolls within the capped height.
-        .frame(width: drawerWidth(size: size),
-               maxHeight: size.height - Self.topInset - Self.bottomInset)
+        // v13 fix: SwiftUI has no .frame(width:maxHeight:) overload —
+        // width and the height cap must be two separate .frame calls.
+        .frame(width: drawerWidth(size: size))
+        .frame(maxHeight: size.height - Self.topInset - Self.bottomInset)
         .background(Color(UIColor.systemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 20))
         .shadow(color: .black.opacity(0.25), radius: 16, x: 0, y: 6)
