@@ -155,7 +155,14 @@ import UIKit
     // MARK: - Install
 
     private var keyWindow: UIWindow? {
-        (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first
+        // The real key window, not windows.first: the first window
+        // is not always the one receiving touches, so the recognizer
+        // must follow the key window. Same lookup as
+        // LCPanelView.keyWindow.
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow }
     }
 
     private var isVirtualWindowMode: Bool {
@@ -377,10 +384,16 @@ import UIKit
                 // Horizontal dominance: live 0.9, end 0.8.
                 let dominant = live ? abs(dx) >= 0.9 * abs(dy) : abs(dx) > 0.8 * abs(dy)
                 // App panel requires the swipe to start inside the
-                // 20 pt inner zone (enhanced live path).
+                // 20 pt inner zone on the live path (enhanced live
+                // path). At the end of the gesture, starting anywhere
+                // inside the 44 pt edge zone is enough — the enhanced
+                // end classifier is just 44 pt of travel, so a swipe
+                // that starts a little further from the edge still
+                // opens the panel once it has travelled far enough.
                 let threshold = (live ? Self.livePanelInward : Self.endPanelInward)
                     * panelSensitivityScale
-                if dominant, inInnerZone, abs(dx) > threshold {
+                let zoneOK = live ? inInnerZone : true
+                if dominant, zoneOK, abs(dx) > threshold {
                     return .toggleAppPanel
                 }
             }
