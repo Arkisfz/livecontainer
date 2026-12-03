@@ -475,7 +475,7 @@ import UIKit
         let dx = current.x - start.x
         let dy = current.y - start.y
         guard let action = evaluateGesture(start: start, end: current, dx: dx, dy: dy,
-                                           velocity: velocity, width: width, height: height, live: true) else { return }
+                                           velocity: velocity, width: width, live: true) else { return }
         liveFired = true
         log("live action=\(action) dx=\(Int(dx)) dy=\(Int(dy))")
         perform(action)
@@ -497,7 +497,7 @@ import UIKit
         let dx = end.x - start.x
         let dy = end.y - start.y
         if let action = evaluateGesture(start: start, end: end, dx: dx, dy: dy,
-                                        velocity: velocity, width: width, height: height, live: false) {
+                                        velocity: velocity, width: width, live: false) {
             log("ended action=\(action) dx=\(Int(dx)) dy=\(Int(dy))")
             perform(action)
             return

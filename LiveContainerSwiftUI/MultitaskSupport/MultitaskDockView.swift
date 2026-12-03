@@ -995,7 +995,7 @@ class AppInfoProvider {
     /// is NO dockManager.closeWindow (the v14 build broke on
     /// exactly that call), so the × buttons and Close All go
     /// through this one entry point.
-    @objc public func closeWindow(app: DockAppModel) {
+    func closeWindow(app: DockAppModel) {
         guard let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController else { return }
         vc.closeWindow()
     }
