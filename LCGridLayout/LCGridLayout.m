@@ -408,17 +408,15 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
     [self.panel addSubview:self.dimView];
     UIButton *manage = [UIButton buttonWithType:UIButtonTypeSystem];
     [manage setImage:[UIImage systemImageNamed:@"arrow.uturn.backward"] forState:UIControlStateNormal];
-    [manage setTitle:@" 恢复原生" forState:UIControlStateNormal];
-    manage.titleLabel.font = [UIFont systemFontOfSize:13];
-    [manage setTitleColor:[UIColor colorWithRed:0x8E/255.0 green:0x8E/255.0 blue:0x93/255.0 alpha:1] forState:UIControlStateNormal];
     [manage setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightRegular] forImageInState:UIControlStateNormal];
+    manage.tintColor = [UIColor colorWithRed:0x8E/255.0 green:0x8E/255.0 blue:0x93/255.0 alpha:1];  // Zoe 2026-12-03: blue was too loud ("颜色有点扎眼"); same secondary grey as the grid text
+    manage.contentEdgeInsets = UIEdgeInsetsMake(0, 8, 0, 8);
     [manage addTarget:self action:@selector(showNative) forControlEvents:UIControlEventTouchUpInside];
     UIButton *settings = [UIButton buttonWithType:UIButtonTypeSystem];
     [settings setImage:[UIImage systemImageNamed:@"slider.horizontal.3"] forState:UIControlStateNormal];
-    [settings setTitle:@" 网格设置" forState:UIControlStateNormal];
-    settings.titleLabel.font = [UIFont systemFontOfSize:13];
-    [settings setTitleColor:[UIColor colorWithRed:0x8E/255.0 green:0x8E/255.0 blue:0x93/255.0 alpha:1] forState:UIControlStateNormal];
     [settings setPreferredSymbolConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightRegular] forImageInState:UIControlStateNormal];
+    settings.tintColor = [UIColor colorWithRed:0x8E/255.0 green:0x8E/255.0 blue:0x93/255.0 alpha:1];  // Zoe 2026-12-03: blue was too loud ("颜色有点扎眼"); same secondary grey as the grid text
+    settings.contentEdgeInsets = UIEdgeInsetsMake(0, 8, 0, 8);
     [settings addTarget:self action:@selector(showSettings) forControlEvents:UIControlEventTouchUpInside];
     self.bar = [[UIStackView alloc] initWithArrangedSubviews:@[manage, [UIView new], settings]];
     self.bar.spacing = 8;
