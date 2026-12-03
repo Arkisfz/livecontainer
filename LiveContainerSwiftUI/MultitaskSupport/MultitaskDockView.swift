@@ -1027,6 +1027,24 @@ class AppInfoProvider {
     /// window's edge recognizer sees the swipe normally.
     private var dismissOverlayView: UIView?
 
+    /// v21: true when `point` (in `window` coordinates) falls
+    /// inside any visible window's title bar (the UINavigationBar
+    /// of a DecoratedAppSceneViewController). The title bar can sit
+    /// at the TOP or at the BOTTOM of the window (bottomWindowBar
+    /// setting), so this tests the bar's actual frame, not a fixed
+    /// top/bottom strip — both are covered.
+    func isPointInAnyTitleBar(_ point: CGPoint, in window: UIWindow) -> Bool {
+        for app in apps {
+            guard let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController,
+                  let navBar = vc.navigationBar,
+                  let _ = navBar.window,
+                  !navBar.isHidden, navBar.alpha > 0 else { continue }
+            let barFrame = navBar.convert(navBar.bounds, to: window)
+            if barFrame.contains(point) { return true }
+        }
+        return false
+    }
+
     private func updateDismissOverlay() {
         guard let keyWindow = self.keyWindow else { return }
         guard isTaskbarOut, let hostingController = hostingController else {
@@ -1035,7 +1053,9 @@ class AppInfoProvider {
             return
         }
         if dismissOverlayView == nil {
-            let overlay = UIView(frame: keyWindow.bounds)
+            // v21: DockDismissOverlayView — the tap-anywhere-to-dismiss
+            // overlay, except over window title bars (see its hitTest).
+            let overlay = DockDismissOverlayView(frame: keyWindow.bounds)
             overlay.backgroundColor = .clear
             overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             let tap = UITapGestureRecognizer(target: self, action: #selector(dismissOverlayTapped(_:)))
@@ -1420,5 +1440,28 @@ struct LoadingIconView: View {
                 .progressViewStyle(CircularProgressViewStyle(tint: .white))
                 .scaleEffect(1.2)
         }
+    }
+}
+
+/// v21: the tap-anywhere-to-dismiss overlay, with a hole over
+/// window title bars. When the Dock is out, taps on a window's
+/// title bar — minimize / maximize / close buttons, app-name
+/// menu, title-bar drag — must reach the buttons, not dismiss
+/// the Dock. hitTest returns nil for points inside any visible
+/// title bar, so the touch falls through to the window below;
+/// everywhere else the overlay catches the tap and dismisses
+/// the Dock. The title bar can sit at the TOP or at the BOTTOM
+/// of the window (bottomWindowBar setting); the check uses the
+/// bar's actual frame, so both are covered.
+private final class DockDismissOverlayView: UIView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard let window = self.window else { return super.hitTest(point, with: event) }
+        // Overlay fills keyWindow, but convert anyway so the test
+        // stays correct if the overlay is ever inset or transformed.
+        let windowPoint = convert(point, to: window)
+        if MultitaskDockManager.shared.isPointInAnyTitleBar(windowPoint, in: window) {
+            return nil
+        }
+        return super.hitTest(point, with: event)
     }
 }
