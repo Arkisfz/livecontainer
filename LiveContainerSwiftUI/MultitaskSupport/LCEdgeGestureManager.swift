@@ -653,14 +653,15 @@ import UIKit
     /// the Dock. The Dock edge is rejected in shouldReceive: so
     /// this recognizer never tracks a Dock swipe.
     ///
-    /// Priority: while the Dock is expanded, the toggle does
-    /// nothing (the Dock has the user's attention).
+    /// v17: NO Dock guard. The Show-Desktop toggle is never
+    /// blocked by the Dock being expanded — the Dock is often
+    /// invisible while expanded (behind a fullscreen app), so a
+    /// guard the user cannot see would trap them with no way out
+    /// (v16 video 1: left edge swiped 144 pt, action nil, only
+    /// force-quit worked).
     private func evaluateGesture(start: CGPoint, end: CGPoint, dx: CGFloat, dy: CGFloat,
                                  velocity: CGPoint, width: CGFloat, live: Bool) -> GestureAction? {
         let switchEdgeIsLeft = leftHanded
-
-        // MARK: Dock expanded blocks switching
-        if isDockExpanded { return nil }
 
         // MARK: Switch edge — Show-Desktop toggle (v14)
         // The old previous/next cycle is gone. One swipe from the
@@ -722,14 +723,6 @@ import UIKit
         }
     }
 
-    /// True while the Dock (taskbar) is expanded and on-screen.
-    /// Used for Dock priority: while the Dock is out, the
-    /// Show-Desktop toggle does nothing.
-    private var isDockExpanded: Bool {
-        guard #available(iOS 16.0, *) else { return false }
-        return MultitaskDockManager.shared.isTaskbarOut
-    }
-
     // MARK: - Show-Desktop toggle (v14) + window lookup (D)
 
     /// UUID of the frontmost visible window, or nil when the app list
@@ -776,13 +769,6 @@ import UIKit
         // MultitaskDockManager is iOS 16+ only; on iOS 15 there are
         // no multitask windows to toggle.
         guard #available(iOS 16.0, *) else { return }
-        // Dock priority (v16): while the Dock is expanded, the
-        // toggle does nothing. (evaluateGesture already enforces
-        // this; the guard here is defence in depth.)
-        guard !isDockExpanded else {
-            log("desktop-toggle NO-OP dock-expanded")
-            return
-        }
         // One swipe = one toggle (0.35 s lock).
         guard Date() >= lockedUntil else {
             log("desktop-toggle NO-OP locked")
