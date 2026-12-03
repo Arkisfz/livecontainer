@@ -587,6 +587,13 @@ static UITextField *LGFindNativeSearchField(UIView *view, UIView *skip) {
     self.collection.frame = frame;
     self.returnButton.frame = CGRectMake(MAX(8,w-150), MAX(0,h-safe.bottom-54), 138, 44);
     if (resized) [self.collection.collectionViewLayout invalidateLayout];
+    // v24b 诊断：键盘一弹起网格就全空（还没打字、没调 filter）。如果这时
+    // collection 的高度塌了（比如 safe.bottom 被键盘顶大、view 被压矮），
+    // 就记一笔，帮定位到底是谁把格子压没的。等 bug 修好就删掉。
+    if (frame.size.height < 100) {
+        LGLog([NSString stringWithFormat:@"layout collapse frame=%@ h=%.0f top=%.0f safeBottom=%.0f header=%.0f",
+               NSStringFromCGRect(frame), h, top, safe.bottom, headerHeight]);
+    }
     // v24: also sync the native search text here, not only on the
     // notification — SwiftUI's .searchable clears the field
     // programmatically (no UITextFieldTextDidChangeNotification), so
@@ -622,13 +629,27 @@ static UITextField *LGFindNativeSearchField(UIView *view, UIView *skip) {
     NSString *counter = [NSString localizedStringWithFormat:fmt, (long long)self.filtered.count];
     self.footer.text = counter;
     [self.collection reloadData];
-    // v24: make the filtered cells actually appear. reloadData alone left
-    // the list blank while searching (the layout stayed stale), and a stale
-    // content offset could hide the single result off-screen. Force the
-    // layout now and show the matches from the top.
+    // v24b: reloadData + 同步强制布局还是没让搜索结果出现（Zoe 22:42
+    // 视频：打 "Uzn" 计数变 1 但图标不显示）。同步的 layoutIfNeeded 可能
+    // 赶在键盘/布局动画的中间状态，算出的 cell 尺寸是错的。改成下一轮
+    // run loop 再布局，并用 scrollToItemAtIndexPath 把第一个结果明确
+    // 滚到可见位置（比 setContentOffset 更稳，能吃掉 contentInset 的影响）。
     [self.collection.collectionViewLayout invalidateLayout];
-    [self.collection setContentOffset:CGPointZero animated:NO];
-    [self.collection layoutIfNeeded];
+    // 诊断日志：搜不到时看看到底是 frame 塌了、offset 偏了还是 inset 变了。
+    // 等这个 bug 修好就删掉这行。
+    LGLog([NSString stringWithFormat:@"filter query='%@' filtered=%lu frame=%@ offset=%@ inset=%@",
+           query, (unsigned long)self.filtered.count,
+           NSStringFromCGRect(self.collection.frame),
+           NSStringFromCGPoint(self.collection.contentOffset),
+           NSStringFromUIEdgeInsets(self.collection.contentInset)]);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self.collection setContentOffset:CGPointZero animated:NO];
+        [self.collection layoutIfNeeded];
+        if (self.filtered.count > 0) {
+            [self.collection scrollToItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]
+                                     atScrollPosition:UICollectionViewScrollPositionTop animated:NO];
+        }
+    });
 }
 - (void)searchBar:(UISearchBar *)searchBar textDidChange:(NSString *)searchText { [self filter]; }
 - (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar { [searchBar resignFirstResponder]; }
