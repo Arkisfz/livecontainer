@@ -216,6 +216,7 @@
 			membershipExceptions = (
 				BackgroundTasks.m,
 				DocumentPicker.m,
+				LCEdgeGestureFunnel.m,
 				Notification.m,
 				TweakLoader.m,
 				"UIKit+GuestHooks.m",
