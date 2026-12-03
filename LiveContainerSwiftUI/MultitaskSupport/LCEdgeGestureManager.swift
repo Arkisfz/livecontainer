@@ -642,6 +642,7 @@ import UIKit
     /// status-bar tap uses) -> DecoratedAppSceneViewController ->
     /// appSceneVC's contentView / view.
     private func isHostedContent(view: UIView) -> Bool {
+        guard #available(iOS 16.0, *) else { return false }
         for app in MultitaskDockManager.shared.apps {
             guard let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController else { continue }
             if let contentView = vc.appSceneVC?.contentView, view.isDescendant(of: contentView) { return true }
