@@ -113,6 +113,16 @@ import UIKit
     private static let verticalZoneKey = "LCEdgeSwipeVerticalZone"
     private static let lastWindowUUIDKey = "LCEdgeSwipeLastWindowUUID"
 
+    /// Darwin notification names the guest-process funnel posts
+    /// (v19 — must match TweakLoader/LCEdgeGestureFunnel.m
+    /// exactly: same literals, same com.kdt.livecontainer.edge.*
+    /// prefix). The guest (LiveProcess) posts these when an edge
+    /// swipe / tap lands inside a guest app — touches the host
+    /// never sees (remote FBScene).
+    private static let guestToggleDockNotification = "com.kdt.livecontainer.edge.toggleDock"
+    private static let guestToggleDesktopNotification = "com.kdt.livecontainer.edge.toggleDesktop"
+    private static let guestDismissDockNotification = "com.kdt.livecontainer.edge.dismissDock"
+
     /// Edge zone (points): a swipe counts as an edge gesture when
     /// it starts within this distance of the screen edge. 44 pt is
     /// the enhanced build's hardcoded edge zone (rea report §2.3.3).
@@ -191,6 +201,52 @@ import UIKit
             selector: #selector(windowDidBecomeKey(_:)),
             name: UIWindow.didBecomeVisibleNotification,
             object: nil)
+        // v19: subscribe to the guest-process funnel's Darwin
+        // notifications (posted from TweakLoader in the guest
+        // process when an edge swipe / tap lands inside a guest
+        // app). The callback runs on a background thread and
+        // dispatches to main. The manager is a singleton living
+        // for the app's lifetime, so the observer is never removed.
+        let center = CFNotificationCenterGetDarwinNotifyCenter()
+        CFNotificationCenterAddObserver(center, nil, Self.guestNotificationCallback,
+                                        Self.guestToggleDockNotification as CFString, nil, .deliverImmediately)
+        CFNotificationCenterAddObserver(center, nil, Self.guestNotificationCallback,
+                                        Self.guestToggleDesktopNotification as CFString, nil, .deliverImmediately)
+        CFNotificationCenterAddObserver(center, nil, Self.guestNotificationCallback,
+                                        Self.guestDismissDockNotification as CFString, nil, .deliverImmediately)
+        // v19: mirror the gesture settings into the App Group
+        // whenever the standard suite changes, so the guest funnel
+        // reads the same values (it cannot see the host's standard
+        // defaults). Also synced on install (below).
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(syncGestureSettingsToAppGroup),
+            name: UserDefaults.didChangeNotification,
+            object: UserDefaults.standard)
+    }
+
+    /// Darwin-notification callback (v19, guest funnel). Runs on a
+    /// background thread — dispatch to main before touching UI.
+    /// toggleDock / toggleDesktop carry the shared 0.35 s lock, so
+    /// a guest swipe can never double-fire with a host swipe (and
+    /// the two paths never see the same touch anyway: guest touches
+    /// never reach the host UIPan, host touches never reach the
+    /// guest funnel).
+    private static let guestNotificationCallback: CFNotificationCallback = { _, _, name, _, _ in
+        guard let name = name else { return }
+        let nameString = name.rawValue as String
+        DispatchQueue.main.async {
+            switch nameString {
+            case Self.guestToggleDockNotification:
+                LCEdgeGestureManager.shared.toggleDock()
+            case Self.guestToggleDesktopNotification:
+                LCEdgeGestureManager.shared.toggleDesktop()
+            case Self.guestDismissDockNotification:
+                LCEdgeGestureManager.shared.dismissDockFromGuest()
+            default:
+                break
+            }
+        }
     }
 
     // MARK: - Install
@@ -222,6 +278,11 @@ import UIKit
             DispatchQueue.main.async { [weak self] in self?.installIfNeeded() }
             return
         }
+        // v19: mirror the gesture settings into the App Group on
+        // every install (covers relaunch / first install). The
+        // guest funnel reads them from there — it cannot see the
+        // host's standard defaults.
+        syncGestureSettingsToAppGroup()
         // v13 master switch: when the built-in gestures are off
         // (bead plugin installed), uninstall every recognizer so
         // the edge belongs entirely to the bead. Turning the switch
@@ -787,6 +848,42 @@ import UIKit
         }
     }
 
+    /// v19: mirror the gesture settings (standard suite) into the
+    /// App Group suite, so the guest-process funnel reads the same
+    /// values — the guest process cannot see the host's standard
+    /// defaults, and the keys (LCEdgeGesturesEnabled,
+    /// LCEdgeSwipeEnabled, LCEdgeSwipeLeftHanded,
+    /// LCEdgeSwipeThreshold, LCEdgeSwipeVerticalZone) all live in
+    /// the standard suite (LCSettingsBackup). Only writes keys
+    /// that actually changed. Called on install and whenever the
+    /// standard suite changes (observer in init); the guest reads
+    /// them live on every edge touch, so a flip in Settings takes
+    /// effect on the next swipe inside an app. Deliberately NOT a
+    /// backup key: these are mirrors of live settings, not user
+    /// data to back up.
+    @objc private func syncGestureSettingsToAppGroup() {
+        let shared = LCUtils.appGroupUserDefault
+        let bools: [(String, Bool)] = [
+            (Self.masterEnabledKey, edgeGesturesEnabled),
+            (Self.switchEnabledKey, switchAppEnabled),
+            (Self.leftHandedKey, leftHanded),
+        ]
+        for (key, value) in bools {
+            if shared.object(forKey: key) == nil || shared.bool(forKey: key) != value {
+                shared.set(value, forKey: key)
+            }
+        }
+        let threshold = Double(switchThreshold)
+        if shared.object(forKey: Self.switchThresholdKey) == nil
+            || shared.double(forKey: Self.switchThresholdKey) != threshold {
+            shared.set(threshold, forKey: Self.switchThresholdKey)
+        }
+        let zone = verticalZone
+        if shared.string(forKey: Self.verticalZoneKey) != zone {
+            shared.set(zone, forKey: Self.verticalZoneKey)
+        }
+    }
+
     /// Vertical trigger band check for the gesture's start point.
     /// "full" = whole edge height; "middle" = y 55%-93% (default —
     /// the enhanced build's hardcoded wide band); "lower" = y
@@ -941,6 +1038,20 @@ import UIKit
             log("dock-toggle expand")
             dock.showDockFromHidden()
         }
+    }
+
+    /// Dismiss the Dock from a guest-process tap (v19): the guest
+    /// funnel posts when the user taps inside a guest app while
+    /// the Dock is expanded. Hide-only — no haptic, same as the
+    /// tap-anywhere overlay on the grid. The guest only posts when
+    /// the host's mirrored LCDockIsTaskbarOut is true, so this
+    /// guard is a second layer.
+    private func dismissDockFromGuest() {
+        guard #available(iOS 16.0, *) else { return }
+        let dock = MultitaskDockManager.shared
+        guard dock.isTaskbarOut else { return }
+        log("dock-dismiss from guest")
+        dock.hideDockToSide()
     }
 
     /// Minimizes one running window through its view delegate —

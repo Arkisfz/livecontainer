@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 #include <objc/runtime.h>
 #import "../LiveContainer/utils.h"
+#import "LCEdgeGestureFunnel.h"
 
 static NSString *loadTweakAtURL(NSURL *url) {
     NSString *tweakPath = url.path;
@@ -78,6 +79,11 @@ static void showDlerrAlert(NSString *error) {
 
  __attribute__((constructor))
 static void TweakLoaderConstructor() {
+    // v19: install the guest-process edge-gesture funnel FIRST,
+    // unconditionally — it must not sit behind the plugin-loading
+    // logic below (which returns early when there is nothing to
+    // load). It no-ops itself in the host process (isLiveProcess).
+    LCEdgeGestureFunnelInstall();
     const char *tweakFolderC = getenv("LC_GLOBAL_TWEAKS_FOLDER");
     NSString *globalTweakFolder = @(tweakFolderC);
     unsetenv("LC_GLOBAL_TWEAKS_FOLDER");

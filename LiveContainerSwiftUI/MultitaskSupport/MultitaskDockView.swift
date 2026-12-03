@@ -139,13 +139,32 @@ class AppInfoProvider {
     @objc public static let shared = MultitaskDockManager()
     
     @Published var apps: [DockAppModel] = []
-    @Published var isVisible: Bool = false
+    @Published var isVisible: Bool = false {
+        didSet { syncTaskbarOutToAppGroup() }
+    }
     // v16: the Dock rests COLLAPSED (a narrow strip at the edge),
     // so a maximised window opens as screen fullscreen (no title
     // bar) by default. The right-edge gesture expands it.
-    @Published @objc var isCollapsed: Bool = true
-    @Published var isDockHidden: Bool = false
+    @Published @objc var isCollapsed: Bool = true {
+        didSet { syncTaskbarOutToAppGroup() }
+    }
+    @Published var isDockHidden: Bool = false {
+        didSet { syncTaskbarOutToAppGroup() }
+    }
     @Published var settingsChanged: Bool = false
+
+    /// v19: mirror isTaskbarOut into the App Group
+    /// (LCDockIsTaskbarOut) so the guest-process funnel can tell
+    /// whether the Dock is actually expanded before posting a
+    /// dismiss notification. Written whenever any of the three
+    /// inputs changes (didSet above); the initial value is false
+    /// (isVisible starts false) and the App Group key is absent
+    /// until the first write, which the guest also reads as false.
+    /// Deliberately NOT a backup key: runtime state, not a user
+    /// setting.
+    private func syncTaskbarOutToAppGroup() {
+        LCUtils.appGroupUserDefault.set(isTaskbarOut, forKey: "LCDockIsTaskbarOut")
+    }
 
     // MARK: - Hide Dock setting (LCHideDock)
     /// The 隐藏快捷栏 setting (App Group suite, default ON like the
