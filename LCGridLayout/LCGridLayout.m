@@ -375,6 +375,7 @@ static UITextField *LGFindNativeSearchField(UIView *view, UIView *skip) {
 @property(nonatomic, strong) UILabel *empty;
 @property(nonatomic, strong) NSArray<LGEntry *> *entries;
 @property(nonatomic, strong) NSArray<LGEntry *> *filtered;
+@property(nonatomic, copy) NSString *lastRefreshFingerprint;
 @property(nonatomic, strong) NSCache<NSString *, UIImage *> *icons;
 @property(nonatomic) BOOL nativeMode;
 @property(nonatomic) BOOL wasAway;
@@ -609,7 +610,22 @@ static UITextField *LGFindNativeSearchField(UIView *view, UIView *skip) {
 - (void)showNative { [self.view endEditing:YES]; self.nativeMode = YES; [self applyMode]; }
 - (void)showGrid { self.nativeMode = NO; [self applyMode]; [self refresh]; }
 - (void)refresh {
-    self.entries = LGReadApps(self.hiddenUnlocked);
+    NSArray<LGEntry *> *newEntries = LGReadApps(self.hiddenUnlocked);
+    // v24b: only redraw when the app list actually changed. Refresh runs on
+    // every foreground return (and when the grid comes back from being away),
+    // and it used to reloadData every time even when no app was installed or
+    // removed — rebuilding every cell is what made the icons flash once on
+    // each app switch. Fingerprint = sort type + ordered bundleIds; if it
+    // matches, there is nothing new to show, so keep the current cells.
+    NSString *sort = LGHostSortType() ?: @"";
+    NSMutableString *fp = [NSMutableString stringWithString:sort];
+    for (LGEntry *e in newEntries) { [fp appendString:@"|"]; [fp appendString:e.bundleId ?: @""]; }
+    if (self.entries && [fp isEqualToString:self.lastRefreshFingerprint]) {
+        [self.collection.refreshControl endRefreshing];
+        return;
+    }
+    self.lastRefreshFingerprint = [fp copy];
+    self.entries = newEntries;
     // Keep the icon cache: clearing it forced every icon to be regenerated on each
     // tab switch, which is what made returning to this page stall for ~1s.
     [self filter];
