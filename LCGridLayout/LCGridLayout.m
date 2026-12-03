@@ -505,12 +505,13 @@ static UITextField *LGFindNativeSearchField(UIView *view, UIView *skip) {
     if (nav && !nav.navigationBarHidden && nav.navigationBar) {
         CGRect bar = [nav.navigationBar convertRect:nav.navigationBar.bounds toView:self.view];
         CGFloat bottom = CGRectGetMaxY(bar);
-        // v24c: when the keyboard is up, this conversion can return a bogus
+        // v24c/v24d: when the keyboard is up, this conversion can return a bogus
         // value (~854, below the screen) and push the whole collection
         // off-screen with height 0 — the search count updates but no icon
-        // ever appears (log: top=856, frame y=904 h=0). If the value is
-        // outside the view, fall back to the safe-area top instead.
-        if (bottom >= 0 && bottom <= self.view.bounds.size.height) {
+        // ever appears (log: top=856, frame y=904 h=0). A nav-bar bottom is
+        // never below ~200pt on this phone, so anything past 300 is garbage:
+        // fall back to the safe-area top instead.
+        if (bottom >= 0 && bottom <= 300) {
             return MAX(0, bottom);
         }
     }
@@ -577,7 +578,12 @@ static UITextField *LGFindNativeSearchField(UIView *view, UIView *skip) {
     // Compact mode removes the phantom large-title inset, but only when there is
     // no native search field to sit below.
     if (!hasNativeTopSearch && [NSUserDefaults.standardUserDefaults boolForKey:LGCompactTop]) top = MAX(0, top - 44);
-    if (hasNativeTopSearch) top = MAX(top, CGRectGetMaxY(topNativeSearch) + 4);
+    // v24d: only sit below a top search field that is actually in the top
+    // half of the screen. The bottom pill can be mis-detected as a "top"
+    // field (its maxY is ~852, the screen bottom); letting that push top
+    // to 856 is what collapsed the collection to height 0 in v24b and to a
+    // 100pt strip in v24c. A real top field's bottom is well under h/2.
+    if (hasNativeTopSearch && CGRectGetMaxY(topNativeSearch) < h * 0.5) top = MAX(top, CGRectGetMaxY(topNativeSearch) + 4);
     self.lastTopInset = [self lgTopInset];
     self.lastSafeInsets = safe;
     self.hadNativeSearch = hasNativeSearch;
