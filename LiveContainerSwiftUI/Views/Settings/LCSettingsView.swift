@@ -240,10 +240,12 @@ struct LCSettingsView: View {
             .navigationTitle("lc.tabView.settings".loc)
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                // v23: no bottom tab bar any more — this circular "<"
-                // returns to the Apps page. Same look as the App
-                // Settings sub-page's back button (white circle,
-                // black chevron, no text).
+                // v23: no bottom tab bar any more — this "<" returns
+                // to the Apps page. v24 (Zoe 2026-12-03): the white
+                // circle was too stark on the grey page, so the circle
+                // and shadow are gone — just the black chevron on the
+                // transparent grey page background. (Zoe picked black,
+                // not blue; swipe-back gesture dropped per "那算了".)
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         sharedModel.selectedTab = .apps
@@ -252,8 +254,6 @@ struct LCSettingsView: View {
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(.primary)
                             .frame(width: 34, height: 34)
-                            .background(Circle().fill(Color(UIColor.systemBackground)))
-                            .shadow(color: .black.opacity(0.12), radius: 4, x: 0, y: 1)
                     }
                     .accessibilityLabel("lc.tabView.apps".loc)
                 }
