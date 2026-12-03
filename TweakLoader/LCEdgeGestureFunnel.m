@@ -23,6 +23,7 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import "../LiveContainer/utils.h"
+#import "LCSharedUtils.h"
 #import "LCEdgeGestureFunnel.h"
 
 // MARK: - Darwin notification names (must match
@@ -250,7 +251,7 @@ static LCEdgeGuestAction LCEdgeEvaluateGesture(CGPoint start, CGFloat dx, CGFloa
 // MARK: - Funnel state (one touch at a time, like the host)
 
 static UITouch *trackedTouch = nil;
-static CGPoint gestureStartPoint = CGPointZero;
+static CGPoint gestureStartPoint = {0, 0};
 static NSTimeInterval gestureStartTime = 0;
 static BOOL liveFired = NO;
 /// Set at .began when the touch started in the edge zone AND
