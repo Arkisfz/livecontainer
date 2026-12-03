@@ -1296,12 +1296,19 @@ public struct MultitaskDockSwiftView: View {
                     }
                     .frame(height: iconListHeight(in: g.size.height))
 
-                    // v16: close every open window at once.
+                    // v16: close every open window at once. v24:
+                    // "全部关闭" at 13pt + 10pt side padding is ~72pt,
+                    // exactly the Dock's 80pt width minus its 4pt
+                    // padding, so it truncated to "全..". 12pt + 6pt
+                    // padding is ~60pt and fits, with a scale-down
+                    // safety net so it can never truncate again.
                     Button(action: { dockManager.closeAllWindows() }) {
                             Text("lc.taskbar.closeAll".loc)
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                                 .foregroundColor(.white)
-                                .padding(.horizontal, 10)
+                                .padding(.horizontal, 6)
                                 .padding(.vertical, 6)
                                 .background(Capsule().fill(Color.red.opacity(0.8)))
                         }
@@ -1337,9 +1344,10 @@ public struct MultitaskDockSwiftView: View {
         // (move + snap-back + the v14-removed swipe-away hide) is
         // gone entirely, with its dragOffset / isMoving state,
         // isPositionChangeGesture and updateFrameAfterAnimation.
-        // The icon tap (onPressGesture, DragGesture minimumDistance
-        // 0) is NOT this gesture and stays — it is a tap, not a
-        // repositioning drag.
+        // The icon tap is a plain Button (v24; it used to be
+        // onPressGesture's DragGesture minimumDistance 0, which
+        // hijacked ScrollView drags — see DockIconButtonStyle).
+        // It is a tap, not a repositioning drag.
         .animation(.spring(response: MultitaskDockManager.Constants.standardAnimationDuration, dampingFraction: MultitaskDockManager.Constants.standardSpringDamping), value: dockManager.isCollapsed)
         .animation(.spring(response: MultitaskDockManager.Constants.standardAnimationDuration, dampingFraction: MultitaskDockManager.Constants.standardSpringDamping), value: dockManager.isDockHidden)
         .animation(.spring(response: MultitaskDockManager.Constants.longAnimationDuration, dampingFraction: MultitaskDockManager.Constants.standardSpringDamping), value: dockManager.dockWidth)
@@ -1401,7 +1409,6 @@ class IconCacheManager {
 @available(iOS 16.0, *)
 struct AppIconView: View {
     let app: DockAppModel
-    @State private var isPressed = false
     @State private var appIcon: UIImage?
     @State private var isLoading = true
     @EnvironmentObject var dockManager: MultitaskDockManager
@@ -1412,36 +1419,30 @@ struct AppIconView: View {
     }
     
     var body: some View {
-        Group {
-            if isLoading && appIcon == nil {
-                LoadingIconView()
-            } else if let icon = appIcon {
-                IconImageView(icon: icon)
-            } else {
-                RoundedRectangle(cornerRadius: 16)
-                .fill(Color.gray.opacity(0.3))
+        Button {
+            let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+            impactFeedback.impactOccurred()
+            let _ = dockManager.bringMultitaskViewToFront(uuid: app.appUUID)
+        } label: {
+            Group {
+                if isLoading && appIcon == nil {
+                    LoadingIconView()
+                } else if let icon = appIcon {
+                    IconImageView(icon: icon)
+                } else {
+                    RoundedRectangle(cornerRadius: 16)
+                        .fill(Color.gray.opacity(0.3))
+                }
             }
+            .frame(width: iconSize, height: iconSize)
+            .shadow(color: .black.opacity(0.3), radius: 4, x: 0, y: 3)
         }
-        .frame(width: iconSize, height: iconSize)
-        .shadow(color: .black.opacity(0.3), radius: 4, x: 0, y: 3)
-        .scaleEffect(isPressed ? 1.15 : 1.0)
-        .animation(.easeInOut(duration: 0.1), value: isPressed)
+        .buttonStyle(DockIconButtonStyle())
+        .contentShape(Rectangle())
         .animation(.easeInOut(duration: MultitaskDockManager.Constants.standardAnimationDuration), value: dockManager.settingsChanged)
         .onAppear {
             loadAppIcon()
         }
-        .onPressGesture(
-            onPress: { 
-                isPressed = true
-            },
-            onRelease: { location in 
-                isPressed = false
-                let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
-                impactFeedback.impactOccurred()
-                let _ = dockManager.bringMultitaskViewToFront(uuid: app.appUUID, from: location)
-            }
-        )
-        .contentShape(Rectangle())
     }
     
     private func loadAppIcon() {
@@ -1475,20 +1476,19 @@ struct AppIconView: View {
     }
 }
 
-// MARK: - Press Gesture Helper
-extension View {
-    func onPressGesture(onPress: @escaping () -> Void, onRelease: @escaping (_ location: CGPoint) -> Void) -> some View {
-        self.simultaneousGesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                .onChanged { value in
-                    if value.translation == CGSize.zero {
-                        onPress()
-                    }
-                }
-                .onEnded { value in
-                    onRelease(value.startLocation)
-                }
-        )
+// MARK: - Dock Icon Button Style
+// v24: the icon tap is a real Button, not a DragGesture. The old
+// onPressGesture (simultaneous DragGesture minimumDistance 0)
+// recognised every drag starting on an icon before the ScrollView's
+// pan could, so the list never scrolled — and the drag's onEnded
+// switched apps instead (that is why Zoe's scroll attempts kept
+// switching apps). A Button coexists with ScrollView scrolling:
+// drags scroll, taps switch. The style keeps the 1.15x press scale.
+struct DockIconButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 1.15 : 1.0)
+            .animation(.easeInOut(duration: 0.1), value: configuration.isPressed)
     }
 }
 
