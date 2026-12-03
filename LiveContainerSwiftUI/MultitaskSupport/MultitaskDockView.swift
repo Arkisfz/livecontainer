@@ -140,7 +140,10 @@ class AppInfoProvider {
     
     @Published var apps: [DockAppModel] = []
     @Published var isVisible: Bool = false
-    @Published @objc var isCollapsed: Bool = false
+    // v16: the Dock rests COLLAPSED (a narrow strip at the edge),
+    // so a maximised window opens as screen fullscreen (no title
+    // bar) by default. The right-edge gesture expands it.
+    @Published @objc var isCollapsed: Bool = true
     @Published var isDockHidden: Bool = false
     @Published var settingsChanged: Bool = false
 
@@ -160,6 +163,46 @@ class AppInfoProvider {
     /// of the setting re-applies it, so a dock the user swiped back
     /// in is not re-hidden by unrelated settings changes.
     private var lastAppliedHideDock: Bool?
+
+    /// v16: which edge the Dock lives on, from the mirror switch
+    /// (UserDefaults.standard, default ON = left-handed = right
+    /// edge). The ORIGINAL Dock had no handedness at all — its side
+    /// was whatever the user had dragged it to — so the left-handed
+    /// effective-page logic is implemented symmetrically: the side
+    /// follows this switch live, and flipping it re-layouts the
+    /// Dock immediately (standardDefaultsDidChange). Read live on
+    /// every use, never cached, so a flip takes effect without a
+    /// relaunch.
+    var dockOnRightSide: Bool {
+        UserDefaults.standard.object(forKey: "LCEdgeSwipeLeftHanded") == nil
+            ? true : UserDefaults.standard.bool(forKey: "LCEdgeSwipeLeftHanded")
+    }
+
+    /// Last LCEdgeSwipeLeftHanded value this manager applied, so a
+    /// mirror flip (and only a flip) re-layouts the Dock and re-arms
+    /// its edge recognizer on the new side.
+    private var lastAppliedLeftHanded: Bool?
+
+    /// v16: the master 内置手势 switch (UserDefaults.standard,
+    /// default ON). When OFF, ALL built-in edge gestures are
+    /// disabled and the edge belongs to the bead plugin — including
+    /// this Dock's edge recognizer, not just LCEdgeGestureManager's.
+    private var builtInGesturesEnabled: Bool {
+        UserDefaults.standard.object(forKey: "LCEdgeGesturesEnabled") == nil
+            ? true : UserDefaults.standard.bool(forKey: "LCEdgeGesturesEnabled")
+    }
+
+    /// Last LCEdgeGesturesEnabled value applied, so a master-switch
+    /// flip (and only a flip) re-arms the edge recognizer.
+    private var lastAppliedBuiltInGestures: Bool?
+
+    /// v16: the 任务栏宽度 setting (App Group suite, default 80 pt).
+    /// It governs the Dock's width when EXPANDED; the collapsed
+    /// strip keeps the 快捷栏宽度 (LCDockWidth / originalDockWidth).
+    private var taskbarWidthSetting: CGFloat {
+        let stored = LCUtils.appGroupUserDefault.double(forKey: "LCTaskbarWidth")
+        return stored > 0 ? CGFloat(stored) : 80
+    }
 
     /// v13 smoothness: last isCollapsed / dockWidth values seen by
     /// userDefaultsDidChange. Together with lastAppliedHideDock they
@@ -207,6 +250,11 @@ class AppInfoProvider {
                 }
             }
         }
+        // v16 (restored from upstream): the original Dock's edge-swipe
+        // decision — a swipe on the Dock edge fires once its horizontal
+        // travel passes 30 pt. No vertical band, no velocity, no
+        // sensitivity: the original Dock's logic has none of those.
+        static let edgeSwipeThreshold: CGFloat = 30.0
         static let standardAnimationDuration: TimeInterval = 0.3
         static let longAnimationDuration: TimeInterval = 0.4
         static let shortAnimationDuration1: TimeInterval = 0.15
@@ -236,7 +284,11 @@ class AppInfoProvider {
         
         let maxSafeHeight = availableHeight * Constants.maxHeightRatioOfAvailableArea
         
-        let userWidth = originalDockWidth
+        // v16: expanded Dock uses the 任务栏宽度 (LCTaskbarWidth,
+        // default 80); the collapsed strip keeps the 快捷栏宽度
+        // (LCDockWidth / originalDockWidth). The adaptive shrink
+        // below still applies to whichever width is in play.
+        let userWidth = isCollapsed ? originalDockWidth : taskbarWidthSetting
         let iconSize = calculateIconSize(for: userWidth)
         let requiredHeight = expandedDockHeight(for: userWidth, iconSize: iconSize)
         
@@ -268,9 +320,12 @@ class AppInfoProvider {
     }
 
     private func expandedDockBaseHeight(for width: CGFloat, buttonSize: CGFloat) -> CGFloat {
-        let spacingCount = max(self.apps.count + 1, 0)
+        // v16: base = padding + Collapse button + MinimizeAll button
+        // + Close All pill (~30 pt). Rows are Collapse, MinimizeAll,
+        // the icons, Close All — gaps between rows = apps.count + 2.
+        let spacingCount = max(self.apps.count + 2, 0)
         let totalSpacingHeight = CGFloat(spacingCount) * Constants.dockContentSpacing
-        return Constants.dockVerticalPadding + buttonSize * 2 + totalSpacingHeight
+        return Constants.dockVerticalPadding + buttonSize * 2 + 30 + totalSpacingHeight
     }
 
     private func expandedDockHeight(for width: CGFloat, iconSize: CGFloat) -> CGFloat {
@@ -317,11 +372,26 @@ class AppInfoProvider {
         // 隐藏快捷栏: remember the setting's current value so
         // userDefaultsDidChange only reacts to a real change of it.
         lastAppliedHideDock = hideDockSetting
+        // v16: remember the mirror switch the same way, so a flip
+        // (and only a flip) re-layouts the Dock and re-arms its
+        // edge recognizer on the new side.
+        lastAppliedLeftHanded = dockOnRightSide
+        lastAppliedBuiltInGestures = builtInGesturesEnabled
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(userDefaultsDidChange),
             name: UserDefaults.didChangeNotification,
             object: LCUtils.appGroupUserDefault
+        )
+        // v16: the mirror switch (LCEdgeSwipeLeftHanded) lives in
+        // UserDefaults.standard, NOT the App Group suite — the
+        // App Group observer above never sees it flip. This
+        // observer watches the standard suite instead.
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(standardDefaultsDidChange),
+            name: UserDefaults.didChangeNotification,
+            object: UserDefaults.standard
         )
         NotificationCenter.default.addObserver(
             self,
@@ -375,7 +445,34 @@ class AppInfoProvider {
             if self.lastAppliedHideDock != hideDock {
                 self.lastAppliedHideDock = hideDock
                 self.isDockHidden = hideDock
+                // The title bar follows the Dock: a hidden Dock means
+                // maximised windows go screen fullscreen (no title
+                // bar), a shown Dock means window fullscreen.
+                self.refreshWindowTitleBars()
             }
+            if self.isVisible {
+                self.updateDockFrame()
+            }
+        }
+    }
+
+    /// v16: the mirror switch (LCEdgeSwipeLeftHanded) flipped, or
+    /// the master 内置手势 switch (LCEdgeGesturesEnabled) flipped.
+    /// The Dock's side follows a mirror flip immediately — no
+    /// relaunch: the edge recognizer is re-armed on the new side
+    /// and the Dock re-layouts to that edge. A master-switch flip
+    /// arms / disarms the edge recognizer. Only a real change of
+    /// either value continues; every other standard-defaults write
+    /// returns here.
+    @objc private func standardDefaultsDidChange() {
+        DispatchQueue.main.async {
+            let onRight = self.dockOnRightSide
+            let gesturesOn = self.builtInGesturesEnabled
+            guard onRight != self.lastAppliedLeftHanded
+                || gesturesOn != self.lastAppliedBuiltInGestures else { return }
+            self.lastAppliedLeftHanded = onRight
+            self.lastAppliedBuiltInGestures = gesturesOn
+            self.setupEdgeGestureRecognizers()
             if self.isVisible {
                 self.updateDockFrame()
             }
@@ -402,7 +499,10 @@ class AppInfoProvider {
         let dockHeight = calculateTargetDockHeight(forWidth: currentDockWidth)
 
         let currentFrame = hostingController.view.frame
-        let isOnRightSide = (currentFrame.midX > screenBounds.width / 2) || (currentFrame.isEmpty)
+        // v16: the side is NOT the dragged frame any more — the Dock
+        // is fixed to the edge the mirror switch picks (left-handed
+        // = right edge). The frame's old midX is ignored.
+        let isOnRightSide = dockOnRightSide
         let targetX = calculateTargetX(isDockHidden: self.isDockHidden, 
                                     isOnRightSide: isOnRightSide, 
                                     dockWidth: currentDockWidth, 
@@ -415,6 +515,10 @@ class AppInfoProvider {
         let newFrame = CGRect(x: targetX, y: targetY, width: currentDockWidth, height: dockHeight)
         
         applyNewFrame(newFrame, for: hostingController, animated: animated)
+        // Always-on-top (v16): every re-layout re-asserts the Dock
+        // above any guest window that may have been brought forward
+        // since the last layout.
+        bringDockToFront()
     }
 
     // MARK: - Frame Calculation Helpers
@@ -444,9 +548,10 @@ class AppInfoProvider {
                 // width), not a 50-60 pt peek. The old dockHiddenOffset
                 // (LCDockWidth*2/3, or 50) left a 30-40 pt strip
                 // visible, so the 隐藏快捷栏 switch looked fake.
-                // It comes back only when the 隐藏快捷栏 switch is
-                // turned off (userDefaultsDidChange) — no swipe
-                // recalls it (v14: slide-back removed).
+                // v16: the Dock comes back from here either by
+                // turning the 隐藏快捷栏 switch off
+                // (userDefaultsDidChange) or by the right-edge swipe
+                // (handleEdgeSwipe -> showDockFromHidden).
                 ans += dockWidth
             }
         } else {
@@ -465,16 +570,15 @@ class AppInfoProvider {
     }
 
     private func calculateTargetY(for currentFrame: CGRect, dockHeight: CGFloat, screenHeight: CGFloat) -> CGFloat {
+        // v16: the Dock is FIXED — it no longer follows a dragged Y
+        // (currentFrame is ignored). It sits in the lower half of
+        // the screen, its bottom 120 pt above the screen bottom, so
+        // it never collides with the home indicator or the bottom
+        // Dock bar. Clamped to the safe-area top so a short screen
+        // can never push it under the status bar.
         let safeAreaMinY = self.safeAreaInsets.top + Constants.dockVerticalMargin
-        let safeAreaMaxY = screenHeight - self.safeAreaInsets.bottom - dockHeight - Constants.dockVerticalMargin
-        
-        if currentFrame.height > 0 {
-            let desiredY = currentFrame.midY - dockHeight / 2
-            return max(safeAreaMinY, min(safeAreaMaxY, desiredY))
-        } else {
-            let safeAreaCenterY = safeAreaMinY + (safeAreaMaxY - safeAreaMinY) / 2
-            return max(safeAreaMinY, min(safeAreaMaxY, safeAreaCenterY - dockHeight / 2))
-        }
+        let targetY = screenHeight - 120 - dockHeight
+        return max(safeAreaMinY, targetY)
     }
 
     private func applyNewFrame(_ newFrame: CGRect, for hostingController: UIHostingController<AnyView>, animated: Bool) {
@@ -522,8 +626,8 @@ class AppInfoProvider {
             self.isVisible = true
             // 隐藏快捷栏 (LCHideDock): when the setting is on, the
             // dock starts slid to the side instead of fully visible.
-            // Only turning the switch OFF shows it again — no swipe
-            // reveals it (v14: slide-back removed).
+            // It comes back by turning the switch OFF — or by the
+            // right-edge swipe (v16: handleEdgeSwipe recalls it).
             self.isDockHidden = self.hideDockSetting
             self.lastAppliedHideDock = self.hideDockSetting
             
@@ -535,7 +639,7 @@ class AppInfoProvider {
             if hostingController.view.superview == nil {
                 keyWindow.addSubview(hostingController.view)
                 hostingController.view.frame = CGRect(
-                    x: screenBounds.width - currentDockWidth,
+                    x: self.dockOnRightSide ? screenBounds.width - currentDockWidth : 0,
                     y: (screenBounds.height - initialHeight) / 2,
                     width: currentDockWidth,
                     height: initialHeight
@@ -580,7 +684,7 @@ class AppInfoProvider {
                 // Move off-screen to hide, but keep in view hierarchy
                 let screenBounds = self.keyWindow!.bounds
                 let currentDockWidth = self.dockWidth
-                let targetX = self.calculateTargetX(isDockHidden: true, isOnRightSide: hostingController.view.frame.midX > screenBounds.width / 2, dockWidth: currentDockWidth, screenWidth: screenBounds.width)
+                let targetX = self.calculateTargetX(isDockHidden: true, isOnRightSide: self.dockOnRightSide, dockWidth: currentDockWidth, screenWidth: screenBounds.width)
                 let targetY = hostingController.view.frame.origin.y // Keep current Y
                 hostingController.view.frame.origin = CGPoint(x: targetX, y: targetY)
             } completion: { _ in
@@ -604,41 +708,6 @@ class AppInfoProvider {
         }
     }
 
-    @objc public func updateFrameAfterAnimation(finalOffset: CGSize) {
-        guard let hostingController = self.hostingController else { return }
-        
-        let newFrame = hostingController.view.frame.offsetBy(dx: finalOffset.width, dy: finalOffset.height)
-        
-        hostingController.view.frame = newFrame
-    }
-
-    // Check if gesture is for cross-screen movement (left to right or vice versa)
-    func isPositionChangeGesture(for originalFrame: CGRect, translation: CGSize) -> Bool {
-        let horizontalDistance = abs(translation.width)
-        let verticalDistance = abs(translation.height)
-        
-        guard !self.isDockHidden, horizontalDistance > verticalDistance else {
-            return false
-        }
-        
-        let screenWidth = keyWindow!.bounds.width
-        let isOnRightSide = originalFrame.origin.x > screenWidth / 2
-        
-        guard !self.isDockHidden else { return false }
-        
-        let isMovingToOtherSide = (isOnRightSide && translation.width < 0) || (!isOnRightSide && translation.width > 0)
-        guard isMovingToOtherSide else { return false }
-        
-        let draggedX = originalFrame.origin.x + translation.width
-        let screenCenter = screenWidth / 2
-        
-        if isOnRightSide {
-            return draggedX < screenCenter
-        } else {
-            return (draggedX + originalFrame.width) > screenCenter
-        }
-    }
-    
     // Find and bring corresponding multitask view to front
     func bringMultitaskViewToFront(uuid: String, from center: CGPoint? = nil) -> Bool {
         guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene else {
@@ -742,6 +811,9 @@ class AppInfoProvider {
         if let windowSuperview = window.superview {
             windowSuperview.bringSubviewToFront(window)
         }
+        // v16 always-on-top: a window coming forward must not
+        // cover the Dock — re-assert the Dock above it.
+        bringDockToFront()
     }
     
     // Recursively find multitask view
@@ -875,11 +947,66 @@ class AppInfoProvider {
     
     @objc public func notifyDockCollapseChanged() {
         self.updateDockFrame()
-        // find fullscreen apps and hide its UINavigationBar
-        self.apps.forEach { app in
+        refreshWindowTitleBars()
+    }
+
+    /// v16: true while the Dock is out as a taskbar (visible,
+    /// expanded, not hidden). Read by LCEdgeGestureManager (the
+    /// Show-Desktop toggle does nothing while the Dock is out) and
+    /// by DecoratedAppSceneViewController (the title bar follows
+    /// the Dock: maximised + Dock out = window fullscreen with
+    /// title bar; maximised + Dock away = screen fullscreen).
+    @objc public var isTaskbarOut: Bool {
+        isVisible && !isCollapsed && !isDockHidden
+    }
+
+    /// v16: re-apply the title-bar rule to every maximised window.
+    /// Called when the Dock's collapse / hidden state changes (the
+    /// title bar follows the Dock) — notifyDockCollapseChanged and
+    /// userDefaultsDidChange share this instead of each keeping
+    /// its own copy of the loop.
+    @objc public func refreshWindowTitleBars() {
+        apps.forEach { app in
             if let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController, vc.isMaximized {
                 vc.updateVerticalConstraints()
             }
+        }
+    }
+
+    /// v16: always-on-top — the Dock is the topmost view in the
+    /// key window, so no guest window may cover it. Called from
+    /// updateDockFrame (every Dock re-layout) and bringViewToFront
+    /// (a window coming forward), and from
+    /// DecoratedAppSceneViewController touchesBegan (a tap bringing
+    /// a window forward). The Dock's hosting view is only as big
+    /// as the Dock itself, so bringing it to front never blocks
+    /// touches outside the strip, and it never covers system UI
+    /// (its frame is bounded to the lower half, 120 pt above the
+    /// screen bottom).
+    @objc public func bringDockToFront() {
+        guard let hostingController = hostingController,
+              let superview = hostingController.view.superview else { return }
+        superview.bringSubviewToFront(hostingController.view)
+    }
+
+    /// Close one window (v16): through the window's own
+    /// view-controller — app.view?._viewDelegate() as?
+    /// DecoratedAppSceneViewController -> vc.closeWindow(). There
+    /// is NO dockManager.closeWindow (the v14 build broke on
+    /// exactly that call), so the × buttons and Close All go
+    /// through this one entry point.
+    @objc public func closeWindow(app: DockAppModel) {
+        guard let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController else { return }
+        vc.closeWindow()
+    }
+
+    /// Close every open window (v16): snapshot first, because
+    /// closeWindow removes the app from `apps` — iterating the
+    /// live array would skip entries.
+    @objc public func closeAllWindows() {
+        let snapshot = apps
+        for app in snapshot {
+            closeWindow(app: app)
         }
     }
     
@@ -891,25 +1018,146 @@ class AppInfoProvider {
         }
     }
     
-    // Edge-gesture recognizers this manager created itself. The central
-    // LCEdgeGestureManager owns ALL edge gestures now (Show-Desktop
-    // toggle, taskbar); this manager only ever removes the
-    // recognizers in this array, and never touches recognizers owned
-    // by anyone else.
+    /// v16 (restored from upstream — the ORIGINAL Dock's edge-swipe
+    /// logic, which is what makes an edge swipe work inside a guest
+    /// app): show the Dock from hidden AND expand it (pop-out).
+    /// The original only cleared isDockHidden; v16 also clears
+    /// isCollapsed, because the Dock's resting state is the
+    /// collapsed strip and a swipe that recalls it should land on
+    /// the usable full bar, not the strip.
+    @objc public func showDockFromHidden() {
+        DispatchQueue.main.async {
+            self.isDockHidden = false
+            self.isCollapsed = false
+            self.updateDockFrame()
+            self.setupEdgeGestureRecognizers()
+        }
+    }
+
+    /// v16 (restored from upstream, state remapped): collapse the
+    /// Dock to its side strip (close). The original set
+    /// isDockHidden = true (fully off-screen); v16 collapses
+    /// instead, because the strip IS the Dock's resting place at
+    /// the side and fully-hiding belongs to the 隐藏快捷栏 switch
+    /// (LCHideDock) alone.
+    @objc public func hideDockToSide() {
+        DispatchQueue.main.async {
+            self.isCollapsed = true
+            self.updateDockFrame()
+            self.setupEdgeGestureRecognizers()
+        }
+    }
+
+    // Edge-gesture recognizers this manager created itself. Only
+    // recognizers in this array are ever removed — never
+    // recognizers owned by anyone else. (The ORIGINAL swept the
+    // key window and deleted every UITap / UIScreenEdgePan
+    // recognizer it found; v14 narrowed that to our own array,
+    // and v16 keeps the narrow version — the sweep would also
+    // delete the guest apps' own edge recognizers.)
     private var ownEdgeRecognizers: [UIGestureRecognizer] = []
 
-    // Remove this manager's own edge recognizers from the key window
-    // (e.g. when the Dock is shown again). No recognizers are installed
-    // here any more: edge gestures live in LCEdgeGestureManager, and
-    // no gesture hides or reveals the Dock (v14 — the switch does).
+    /// True once the current edge swipe has toggled the Dock, so
+    /// one swipe toggles exactly once even though handleEdgeSwipe
+    /// fires on every .changed event while the finger keeps moving.
+    /// Reset when the gesture ends / cancels / fails. (The original
+    /// did not need this latch: its `guard isDockHidden` stopped
+    /// re-firing once the Dock was shown. The v16 toggle needs an
+    /// explicit latch because both directions are live.)
+    private var edgeSwipeFired = false
+
+    // v16 (restored from upstream, arming adapted): install the
+    // Dock's own edge-swipe recognizer on the key window — ONE
+    // UIScreenEdgePanGestureRecognizer, on the edge the mirror
+    // switch picks (left-handed = right edge, right-handed = left
+    // edge). The other edge belongs to the Show-Desktop toggle in
+    // LCEdgeGestureManager, so it is never armed here.
+    //
+    // Arming differs from the original on purpose: the original
+    // armed only while isDockHidden (the Dock was either visible
+    // or off-screen). In v16 the Dock rests COLLAPSED (a visible
+    // strip), so the recognizer is armed whenever the Dock is
+    // enabled — collapsed, expanded and hidden alike — so one
+    // swipe toggles it either way. The recognizer type, the
+    // 30 pt threshold and the decision in handleEdgeSwipe are
+    // copied exactly from upstream.
     private func setupEdgeGestureRecognizers() {
-        guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-              let keyWindow = windowScene.windows.first else { return }
+        guard let keyWindow = self.keyWindow else { return }
 
         for recognizer in ownEdgeRecognizers {
             keyWindow.removeGestureRecognizer(recognizer)
         }
         ownEdgeRecognizers.removeAll()
+        // Re-arming means any in-flight swipe is over (its
+        // recognizer is detached), so the once-per-swipe latch is
+        // reset here too — not only on .ended — so it can never
+        // get stuck true if a gesture is detached mid-swipe.
+        edgeSwipeFired = false
+
+        // Effective-page rule (copied from upstream isDockEnabled):
+        // only in virtual-window multitask mode does the Dock exist.
+        // In any other mode there is nothing to toggle.
+        guard isDockEnabled() else { return }
+        // Master switch (v13): when the user turns the built-in
+        // gestures OFF, the edge belongs to the bead plugin — no
+        // Dock edge recognizer either.
+        guard builtInGesturesEnabled else { return }
+
+        let edgeGesture = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handleEdgeSwipe(_:)))
+        edgeGesture.edges = dockOnRightSide ? .right : .left
+        keyWindow.addGestureRecognizer(edgeGesture)
+        ownEdgeRecognizers.append(edgeGesture)
+    }
+
+    /// v16 (restored from upstream — handleEdgeSwipe): the ORIGINAL
+    /// Dock's decision, copied as-is. The recognizer only fires for
+    /// a swipe starting on its edge (the system enforces the ~20 pt
+    /// edge zone); fire on .began / .changed once the horizontal
+    /// travel passes 30 pt (edgeSwipeThreshold). No vertical band —
+    /// there is none in the original, and none is added here — no
+    /// velocity, no direction check (abs: an edge pan is inward by
+    /// construction), no sensitivity, no content-view rejection.
+    ///
+    /// This is the logic that works inside a guest app, and why
+    /// the v15 approach could not: a UIScreenEdgePanGestureRecognizer
+    /// on the key window receives edge touches even when the touch
+    /// starts on hosted guest content, where our UIPan +
+    /// shouldReceive + vertical band rejected them (v15 log: 30
+    /// shouldReceive REJECTs at y 348-475, view
+    /// _UIHostingView<AnyView>). Zoe's "it's a logic problem, not
+    /// where I swipe" is exactly this: the original Dock never
+    /// asked where on the edge the swipe started, only how far it
+    /// travelled.
+    @objc private func handleEdgeSwipe(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        switch gesture.state {
+        case .ended, .cancelled, .failed:
+            edgeSwipeFired = false
+            return
+        case .began, .changed:
+            break
+        default:
+            return
+        }
+        // One swipe = one toggle.
+        guard !edgeSwipeFired else { return }
+        // No apps, no Dock to toggle.
+        guard !apps.isEmpty else { return }
+        let translation = gesture.translation(in: gesture.view)
+        let swipeDistance = abs(translation.x)
+        guard swipeDistance > Constants.edgeSwipeThreshold else { return }
+        edgeSwipeFired = true
+        if isTaskbarOut {
+            // Expanded -> collapse (close). Medium haptic, copied
+            // from the original handleSwipeToHideOrShowGesture's
+            // hide branch.
+            hideDockToSide()
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        } else {
+            // Collapsed / hidden -> expand (pop-out). Light haptic,
+            // copied from the original's show branch.
+            showDockFromHidden()
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
     }
     
     // MARK: - Multitask Mode Check
@@ -923,15 +1171,14 @@ class AppInfoProvider {
 @available(iOS 16.0, *)
 public struct MultitaskDockSwiftView: View {
     @EnvironmentObject var dockManager: MultitaskDockManager
-    @State private var dragOffset = CGSize.zero
-    @State private var isMoving: Bool = false
     @AppStorage("LCHideCollapsedDock", store: LCUtils.appGroupUserDefault) var hideCollapsedDock: Bool = false
 
     /// 隐藏折叠 Dock: when the dock is both collapsed and hidden to
     /// the side, it is fully hidden (invisible and untouchable),
     /// not just faded to 0.01 opacity. It comes back when the
     /// 隐藏快捷栏 switch is turned off (which clears isDockHidden
-    /// via userDefaultsDidChange) — no swipe recalls it (v14).
+    /// via userDefaultsDidChange) — or by the right-edge swipe
+    /// (v16: handleEdgeSwipe recalls it).
     private var dockHiddenCompletely: Bool {
         hideCollapsedDock && dockManager.isCollapsed && dockManager.isDockHidden
     }
@@ -947,16 +1194,15 @@ public struct MultitaskDockSwiftView: View {
         GeometryReader { g in
             VStack(spacing: 8) {
                 if dockManager.isCollapsed {
+                    // v16: the chevron is a VISUAL indicator only, not
+                    // a button — it follows the Dock's show/hide state
+                    // (up when collapsed, down when expanded) and is
+                    // never tapped. Pop-out / close is the right-edge
+                    // gesture (handleEdgeSwipe).
                     CollapsedDockView(isHidden: dockManager.isDockHidden)
-                        .onTapGesture {
-                            dockManager.toggleDockCollapse()
-                        }
                 } else {
                     VStack(spacing: 8) {
                         CollapseButtonView()
-                            .onTapGesture {
-                                dockManager.toggleDockCollapse()
-                            }
                         
                         MinimizeAllButtonView()
                             .onTapGesture {
@@ -964,7 +1210,41 @@ public struct MultitaskDockSwiftView: View {
                             }
                         
                         ForEach(dockManager.apps) { app in
-                            AppIconView(app: app)
+                            // v16: every running app gets a × that
+                            // closes just that window (closeWindow),
+                            // on top of the icon tap that switches
+                            // to it. The × is a sibling in a ZStack,
+                            // NOT nested inside AppIconView, so the
+                            // icon's press gesture and the × tap never
+                            // fight over the same touch.
+                            ZStack(alignment: .topTrailing) {
+                                AppIconView(app: app)
+                                Button(action: { dockManager.closeWindow(app: app) }) {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundColor(.white)
+                                        .frame(width: 16, height: 16)
+                                        .background(Circle().fill(Color.red))
+                                }
+                                // v15 tap-target fix, kept: the visual
+                                // red circle stays 16 pt, but the
+                                // tappable area is 36×36 (contentShape),
+                                // offset so the circle's centre stays
+                                // on the icon's top-right corner.
+                                .frame(width: 36, height: 36)
+                                .contentShape(Rectangle())
+                                .offset(x: 15, y: -15)
+                            }
+                        }
+
+                        // v16: close every open window at once.
+                        Button(action: { dockManager.closeAllWindows() }) {
+                            Text("lc.taskbar.closeAll".loc)
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(Color.red.opacity(0.8)))
                         }
                     }
                 }
@@ -987,98 +1267,22 @@ public struct MultitaskDockSwiftView: View {
             .scaleEffect(dockManager.isVisible ? 1.0 : 0.8)
             .opacity(dockHiddenCompletely ? 0 : (dockManager.isDockHidden ? 0.4 : 1.0))
             .allowsHitTesting(!dockHiddenCompletely)
-            .offset(dragOffset)
             .position(x: g.size.width / 2, y: g.size.height / 2)
         }
 
 
 
         .ignoresSafeArea()
-        .gesture(
-            DragGesture(minimumDistance: 5)
-            .onChanged { value in
-                self.isMoving = true
-                self.dragOffset = value.translation
-            }
-            .onEnded { value in
-                self.isMoving = true
-
-                let hcFrame = dockManager.hostingController?.view.frame ?? .zero
-                
-                let currentPhysicalFrame = hcFrame.offsetBy(dx: self.dragOffset.width, dy: self.dragOffset.height)
-                
-                if dockManager.isPositionChangeGesture(for: hcFrame, translation: value.translation) {
-                    let screenBounds = dockManager.keyWindow!.bounds
-                    let targetX = dockManager.calculateTargetX(isDockHidden: false, isOnRightSide: currentPhysicalFrame.midX > screenBounds.width / 2, dockWidth: dockManager.dockWidth, screenWidth: screenBounds.width)
-                    
-                    let safeAreaInsets = dockManager.safeAreaInsets
-                    let dockVerticalMargin = MultitaskDockManager.Constants.dockVerticalMargin
-                    let minY = safeAreaInsets.top + dockVerticalMargin
-                    let maxY = screenBounds.height - safeAreaInsets.bottom - currentPhysicalFrame.height - dockVerticalMargin
-                    let targetY = max(minY, min(maxY, currentPhysicalFrame.origin.y))
-                    
-                    let finalPhysicalPosition = CGPoint(x: targetX, y: targetY)
-                    
-                    let newOffset = CGSize(
-                        width: finalPhysicalPosition.x - hcFrame.origin.x,
-                        height: finalPhysicalPosition.y - hcFrame.origin.y
-                    )
-                    
-                    let animationDuration = MultitaskDockManager.Constants.longAnimationDuration
-                    
-                    withAnimation(.spring(response: animationDuration, dampingFraction: MultitaskDockManager.Constants.standardSpringDamping)) {
-                        self.dragOffset = newOffset
-                    }
-                    
-                    DispatchQueue.main.asyncAfter(deadline: .now() + animationDuration) {
-                        dockManager.updateFrameAfterAnimation(finalOffset: newOffset)
-                        
-                        self.dragOffset = .zero
-                        
-                        self.isMoving = false
-                    }
-                    return
-                }
-                
-                // v14: the old swipe-away-to-hide / swipe-back-to-show
-                // Dock gesture is gone — a drag on the Dock now only
-                // moves it (side change above, or snap-back below).
-                // The Dock is fully controlled by the 隐藏快捷栏
-                // switch (LCHideDock); no swipe hides or recalls it.
-                let screenBounds = dockManager.keyWindow!.bounds
-                let safeAreaInsets = dockManager.safeAreaInsets
-                let dockVerticalMargin = MultitaskDockManager.Constants.dockVerticalMargin
-                let minY = safeAreaInsets.top + dockVerticalMargin
-                let maxY = screenBounds.height - safeAreaInsets.bottom - currentPhysicalFrame.height - dockVerticalMargin
-                let targetY = max(minY, min(maxY, currentPhysicalFrame.origin.y))
-                
-                let targetX: CGFloat
-
-                let isOnRightSide = hcFrame.origin.x > screenBounds.width / 2
-                targetX = dockManager.calculateTargetX(isDockHidden: dockManager.isDockHidden, isOnRightSide: isOnRightSide, dockWidth: currentPhysicalFrame.width, screenWidth: screenBounds.width)
-                
-                let finalPhysicalPosition = CGPoint(x: targetX, y: targetY)
-                
-                let newOffset = CGSize(
-                    width: finalPhysicalPosition.x - hcFrame.origin.x,
-                    height: finalPhysicalPosition.y - hcFrame.origin.y
-                )
-                
-                let animationDuration = MultitaskDockManager.Constants.longAnimationDuration
-                
-                withAnimation(.spring(response: animationDuration, dampingFraction: MultitaskDockManager.Constants.standardSpringDamping)) {
-                    self.dragOffset = newOffset
-                }
-                
-                DispatchQueue.main.asyncAfter(deadline: .now() + animationDuration) {
-                    dockManager.updateFrameAfterAnimation(finalOffset: newOffset)
-                    
-                    self.dragOffset = .zero
-                    
-                    self.isMoving = false
-                }
-            }
-        )
+        // v16: NO drag-to-move. The Dock is fixed to the edge the
+        // mirror switch picks (left-handed = right edge) at a fixed
+        // lower-half Y — it cannot be dragged to another side or
+        // another height. The old DragGesture(minimumDistance: 5)
+        // (move + snap-back + the v14-removed swipe-away hide) is
+        // gone entirely, with its dragOffset / isMoving state,
+        // isPositionChangeGesture and updateFrameAfterAnimation.
+        // The icon tap (onPressGesture, DragGesture minimumDistance
+        // 0) is NOT this gesture and stays — it is a tap, not a
+        // repositioning drag.
         .animation(.spring(response: MultitaskDockManager.Constants.standardAnimationDuration, dampingFraction: MultitaskDockManager.Constants.standardSpringDamping), value: dockManager.isCollapsed)
         .animation(.spring(response: MultitaskDockManager.Constants.standardAnimationDuration, dampingFraction: MultitaskDockManager.Constants.standardSpringDamping), value: dockManager.isDockHidden)
         .animation(.spring(response: MultitaskDockManager.Constants.longAnimationDuration, dampingFraction: MultitaskDockManager.Constants.standardSpringDamping), value: dockManager.dockWidth)

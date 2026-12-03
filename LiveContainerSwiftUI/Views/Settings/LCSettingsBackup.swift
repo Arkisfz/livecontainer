@@ -31,7 +31,6 @@ enum LCSettingsBackup {
         "LCKeychainBridgeEnabled",
         "LCForwardGuestNotifications",
         "LCMinimizePowerSaving",
-        "LCPanelGestureApp",
         "LCHideDock",
         "LCMaximizeCollapseDock",
         "LCRememberWindowPosition",
@@ -50,7 +49,6 @@ enum LCSettingsBackup {
     ]
     private static let stringKeysAppGroup: [String] = [
         "LCSigningApp",
-        "LCPanelGestureAppSensitivity",
     ]
     private static let stringArrayKeysAppGroup: [String] = [
         "LCPinnedApps",

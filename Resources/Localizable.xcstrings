@@ -34360,13 +34360,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag inward from the left edge (finger moves right) to slide out the glass taskbar with the running apps. Triggers after 30 pt of travel. Tap an icon to switch to that app; tap the × on an icon to close it; tap anywhere else to hide the taskbar and return to fullscreen. Sensitivity scales the trigger distance: Low ×1.5 (harder to trigger), Medium ×1.0, High ×0.75 (easier to trigger)."
+            "value" : "Drag inward from the left edge (finger moves right) to pop out the Dock with the running apps. Triggers after 30 pt of travel; swipe the edge again to collapse the Dock. Tap an icon to switch to that app; tap the × on an icon to close that window; tap Close All to close every window. The Dock gesture has no sensitivity setting — it always triggers after 30 pt."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "左边缘向内拖（手指右移）滑出玻璃任务栏，里面是正在运行的应用，滑动 30pt 后触发。点图标切换到该应用；点图标右上角的 × 关闭它；点任务栏以外的任意位置，任务栏自动隐藏并回到全屏。灵敏度按比例缩放触发距离：低 ×1.5（更难触发）、中 ×1.0、高 ×0.75（更容易触发）。"
+            "value" : "左边缘向内拖（手指右移）弹出 Dock，里面是正在运行的应用，滑动 30pt 后触发；再从边缘滑一次收起 Dock。点图标切换到该应用；点图标右上角的 × 关闭该窗口；点“全部关闭”关闭全部窗口。Dock 手势没有灵敏度设置，固定 30pt 触发。"
           }
         }
       }
@@ -34377,13 +34377,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag inward from the right edge (finger moves left) to slide out the glass taskbar with the running apps. Triggers after 30 pt of travel. Tap an icon to switch to that app; tap the × on an icon to close it; tap anywhere else to hide the taskbar and return to fullscreen. Sensitivity scales the trigger distance: Low ×1.5 (harder to trigger), Medium ×1.0, High ×0.75 (easier to trigger)."
+            "value" : "Drag inward from the right edge (finger moves left) to pop out the Dock with the running apps. Triggers after 30 pt of travel; swipe the edge again to collapse the Dock. Tap an icon to switch to that app; tap the × on an icon to close that window; tap Close All to close every window. The Dock gesture has no sensitivity setting — it always triggers after 30 pt."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "右边缘向内拖（手指左移）滑出玻璃任务栏，里面是正在运行的应用，滑动 30pt 后触发。点图标切换到该应用；点图标右上角的 × 关闭它；点任务栏以外的任意位置，任务栏自动隐藏并回到全屏。灵敏度按比例缩放触发距离：低 ×1.5（更难触发）、中 ×1.0、高 ×0.75（更容易触发）。"
+            "value" : "右边缘向内拖（手指左移）弹出 Dock，里面是正在运行的应用，滑动 30pt 后触发；再从边缘滑一次收起 Dock。点图标切换到该应用；点图标右上角的 × 关闭该窗口；点“全部关闭”关闭全部窗口。Dock 手势没有灵敏度设置，固定 30pt 触发。"
           }
         }
       }

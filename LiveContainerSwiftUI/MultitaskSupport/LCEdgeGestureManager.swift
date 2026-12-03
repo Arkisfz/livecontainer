@@ -13,44 +13,51 @@
 //  conservative end classifier). One swipe fires at most once
 //  (liveFired latch + 0.35 s lock).
 //
-//  Why a plain pan, not UIScreenEdgePanGestureRecognizer: an
-//  edge-pan recognizer only fires for swipes starting exactly on
-//  the edge and cannot judge our 44 pt zone, inward/outward
-//  direction and vertical band; and the Dock's cleanup used to
-//  delete every edge-pan recognizer on the key window. A plain
-//  pan is unaffected by that.
+//  Why a plain pan, not UIScreenEdgePanGestureRecognizer, for
+//  the SWITCH toggle: an edge-pan recognizer only fires for
+//  swipes starting exactly on the edge and cannot judge our
+//  44 pt zone, inward/outward direction and vertical band. A
+//  plain pan is unaffected by that. (v16: the DOCK gesture is
+//  the exception — it uses the ORIGINAL Dock's
+//  UIScreenEdgePanGestureRecognizer, restored in
+//  MultitaskDockView.setupEdgeGestureRecognizers, because that
+//  system edge recognizer is exactly what makes an edge swipe
+//  fire inside a guest app: no vertical band, no content-view
+//  rejection, no sensitivity — just edge + 30 pt of horizontal
+//  travel. This manager never touches the Dock edge.)
 //
 //  Rules (right-handed wording; every left/right direction mirrors
 //  when LCEdgeSwipeLeftHanded is on — the mirror of the enhanced
 //  build's default, which has no left-handed mode of its own):
 //  - Edge zone is 44 pt (enhanced): a swipe counts as an edge
-//    gesture when it starts within 44 pt of the edge. The 20 pt
-//    inner zone is kept for the taskbar live trigger.
+//    gesture when it starts within 44 pt of the edge.
 //  - The swipe must also start inside the vertical trigger band
 //    (LCEdgeSwipeVerticalZone): full = whole edge height,
 //    middle = y 55%-93% of the screen (default — the enhanced
 //    build's hardcoded wide band), lower = y 70%-90% (narrow band).
 //    A swipe starting outside the band is ignored entirely. This
 //    setting is OUR OWN — the enhanced build has no trigger-zone
-//    setting; its band is hardcoded.
+//    setting; its band is hardcoded. (v16: the band governs ONLY
+//    the Show-Desktop toggle; the Dock gesture has no band — the
+//    original Dock's logic has none.)
 //  - Live triggers (while swiping): toggle inward 24 pt,
-//    toggle outward 6 pt, taskbar inward 30 pt (and the start
-//    must be inside the 20 pt inner zone). All distances are
-//    scaled by the sensitivity of that gesture: low x1.5,
+//    toggle outward 6 pt. All distances are scaled by the
+//    sensitivity of that gesture: low x1.5,
 //    medium x1.0 (the enhanced build's own values), high x0.75.
 //  - End classifier (if the live path did not fire): toggle
-//    inward 44 pt, toggle outward 8 pt, taskbar inward 44 pt,
+//    inward 44 pt, toggle outward 8 pt,
 //    same sensitivity scaling.
 //  - Horizontal dominance: live 0.9 (1.5 when moving outward),
 //    end 0.8 inward / 0.4 outward.
 //  - Touch filtering (shouldReceive:): the recognizer must
-//    sit on a UIWindow; a touch on a UIControl in the middle of
-//    the screen (44 pt from either edge) belongs to the control;
-//    touches on sliders / scrubbers / seek bars / progress views
-//    never start a gesture (video progress bars are safe).
-//  - The taskbar gesture is judged first and consumes the swipe.
-//    While the taskbar is open, the toggle does nothing (panel
-//    priority).
+//    sit on a UIWindow; a touch starting on the Dock edge is
+//    rejected (the Dock's own edge recognizer owns it); a touch
+//    on a UIControl in the middle of the screen (44 pt from
+//    either edge) belongs to the control; touches on sliders /
+//    scrubbers / seek bars / progress views never start a
+//    gesture (video progress bars are safe).
+//  - While the Dock is expanded, the toggle does nothing (the
+//    Dock has the user's attention).
 //  - Switch edge inward = previous running window, switch edge
 //    outward = next running window; a drag starting anywhere that
 //    ends at the switch edge = next window. With only ONE app
@@ -68,13 +75,14 @@
 //    live from `leftHanded` on every gesture (never cached at
 //    install time), so flipping the left-handed switch in Settings
 //    swaps the edges immediately, no relaunch.
-//  - No gesture touches the Dock any more (v14): the Dock is
-//    fully controlled by the 隐藏快捷栏 switch (LCHideDock). The
-//    old slide-back (an edge swipe revealing a hidden Dock) and
-//    the old drag-to-edge = hide Dock gesture are both gone —
-//    Zoe chose the direct hide switch only (v5), and the
-//    slide-back fallback was removed with the Sources gesture
-//    in v14.
+//  - v16 Dock gesture (Dock edge — the opposite edge): the
+//    ORIGINAL Dock's edge-swipe logic, restored in
+//    MultitaskDockView (UIScreenEdgePanGestureRecognizer on the
+//    key window, |translation.x| > 30 pt, no band, no velocity,
+//    no sensitivity). One swipe toggles the Dock: collapsed /
+//    hidden -> expanded (pop-out), expanded -> collapsed (close).
+//    The Sources-panel gesture and the hide-Dock gesture stay
+//    deleted (v14); LCHideDock direct-hide switch stays.
 //  - The yellow arc and the window-preview overview are NOT
 //    rebuilt here — they belong to the LCFloatingMenu bead
 //    plugin, not to the enhanced build's own gestures.
@@ -106,21 +114,15 @@ import UIKit
     /// it starts within this distance of the screen edge. 44 pt is
     /// the enhanced build's hardcoded edge zone (rea report §2.3.3).
     private static let edgeZone: CGFloat = 44
-    /// Inner zone (points): the taskbar live trigger requires the
-    /// swipe to start inside this zone. Kept at 20 pt — the v1
-    /// grid-overshoot fix for panel swipes.
-    private static let innerZone: CGFloat = 20
     private static let switchLockInterval: TimeInterval = 0.35
 
     /// Live trigger distances (points, before sensitivity scaling)
     /// — enhanced constants, rea report §2.3.3.
     private static let liveSwitchInward: CGFloat = 24
     private static let liveSwitchOutward: CGFloat = 6
-    private static let livePanelInward: CGFloat = 30
     /// End-classifier distances (points, before sensitivity scaling).
     private static let endSwitchInward: CGFloat = 44
     private static let endSwitchOutward: CGFloat = 8
-    private static let endPanelInward: CGFloat = 44
 
     // MARK: - State
 
@@ -186,8 +188,7 @@ import UIKit
     private var keyWindow: UIWindow? {
         // The real key window, not windows.first: the first window
         // is not always the one receiving touches, so the recognizer
-        // must follow the key window. Same lookup as
-        // LCPanelView.keyWindow.
+        // must follow the key window.
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }
@@ -316,26 +317,9 @@ import UIKit
         return Self.sensitivityScale(for: level)
     }
 
-    /// Taskbar (App panel) sensitivity scale, from the three-level
-    /// menu stored in the App Group. Default "medium".
-    private var panelSensitivityScale: CGFloat {
-        Self.sensitivityScale(for: appPanelSensitivity)
-    }
-
     /// Vertical trigger band: "full" | "middle" (default) | "lower".
     private var verticalZone: String {
         UserDefaults.standard.string(forKey: Self.verticalZoneKey) ?? "middle"
-    }
-
-    // Taskbar (App panel) setting (App Group suite; the same
-    // @AppStorage default as the settings page).
-    private var appPanelGestureEnabled: Bool {
-        LCUtils.appGroupUserDefault.object(forKey: "LCPanelGestureApp") == nil
-            ? true : LCUtils.appGroupUserDefault.bool(forKey: "LCPanelGestureApp")
-    }
-
-    private var appPanelSensitivity: String {
-        LCUtils.appGroupUserDefault.string(forKey: "LCPanelGestureAppSensitivity") ?? "medium"
     }
 
     // MARK: - Diagnostics (v12)
@@ -422,7 +406,6 @@ import UIKit
     /// the next restores the last window). toggleSourcesPanel is
     /// gone too — the Sources-panel gesture was removed in v14.
     private enum GestureAction {
-        case toggleAppPanel
         case toggleDesktop
     }
 
@@ -434,7 +417,7 @@ import UIKit
         case .began:
             gestureStartPoint = recognizer.location(in: window)
             liveFired = false
-            log("began start=\(pointString(gestureStartPoint)) zone=\(verticalZone) leftHanded=\(leftHanded) switch=\(switchAppEnabled) panelApp=\(appPanelGestureEnabled)")
+            log("began start=\(pointString(gestureStartPoint)) zone=\(verticalZone) leftHanded=\(leftHanded) switch=\(switchAppEnabled)")
         case .changed:
             handlePanLive(recognizer, in: window)
         case .ended:
@@ -492,7 +475,7 @@ import UIKit
         let dx = current.x - start.x
         let dy = current.y - start.y
         guard let action = evaluateGesture(start: start, end: current, dx: dx, dy: dy,
-                                           velocity: velocity, width: width, live: true) else { return }
+                                           velocity: velocity, width: width, height: height, live: true) else { return }
         liveFired = true
         log("live action=\(action) dx=\(Int(dx)) dy=\(Int(dy))")
         perform(action)
@@ -514,7 +497,7 @@ import UIKit
         let dx = end.x - start.x
         let dy = end.y - start.y
         if let action = evaluateGesture(start: start, end: end, dx: dx, dy: dy,
-                                        velocity: velocity, width: width, live: false) {
+                                        velocity: velocity, width: width, height: height, live: false) {
             log("ended action=\(action) dx=\(Int(dx)) dy=\(Int(dy))")
             perform(action)
             return
@@ -590,7 +573,7 @@ import UIKit
     /// (cheap arithmetic — no hit test for the vast majority of
     /// touches, which start mid-screen), and (b) lands on hosted
     /// guest content. Anything else belongs to the window
-    /// recognizer (grid / Dock / panel) and is ignored here.
+    /// recognizer (grid / Dock) and is ignored here.
     private func funnelTouchBegan(_ touch: UITouch, event: UIEvent) {
         // Only follow one hosted touch at a time.
         guard funnelTouch == nil else { return }
@@ -657,49 +640,27 @@ import UIKit
     /// `leftHanded`, which is read live on EVERY call (a computed
     /// property over UserDefaults — never cached at install time),
     /// so flipping the left-handed switch in Settings swaps the
-    /// switch edge and the panel edge on the very next swipe, with
-    /// no relaunch and no recognizer re-install (the recognizer is
-    /// a direction-agnostic pan).
+    /// switch edge on the very next swipe, with no relaunch and
+    /// no recognizer re-install (the recognizer is a
+    /// direction-agnostic pan).
     ///
-    /// Priority: panel gestures first (they consume the swipe), then
-    /// — only when no panel is open — the Show-Desktop toggle.
+    /// v16: this manager owns ONLY the Show-Desktop toggle (switch
+    /// edge). The Dock gesture lives in the Dock itself — the
+    /// original Dock's UIScreenEdgePanGestureRecognizer, restored
+    /// in MultitaskDockView.setupEdgeGestureRecognizers — so there
+    /// is no panel/taskbar branch here any more, and no vertical
+    /// band, threshold or sensitivity of this manager applies to
+    /// the Dock. The Dock edge is rejected in shouldReceive: so
+    /// this recognizer never tracks a Dock swipe.
+    ///
+    /// Priority: while the Dock is expanded, the toggle does
+    /// nothing (the Dock has the user's attention).
     private func evaluateGesture(start: CGPoint, end: CGPoint, dx: CGFloat, dy: CGFloat,
                                  velocity: CGPoint, width: CGFloat, live: Bool) -> GestureAction? {
         let switchEdgeIsLeft = leftHanded
-        let panelEdgeIsLeft = !leftHanded
 
-        // MARK: Taskbar gesture (panel edge)
-        let fromPanelEdge = panelEdgeIsLeft
-            ? start.x <= Self.edgeZone
-            : start.x >= width - Self.edgeZone
-        if fromPanelEdge {
-            let movingInward = panelEdgeIsLeft ? dx > 0 : dx < 0
-            let inInnerZone = panelEdgeIsLeft
-                ? start.x <= Self.innerZone
-                : start.x >= width - Self.innerZone
-            if movingInward, appPanelGestureEnabled {
-                // Horizontal dominance: live 0.9, end 0.8.
-                let dominant = live ? abs(dx) >= 0.9 * abs(dy) : abs(dx) > 0.8 * abs(dy)
-                // Taskbar requires the swipe to start inside the
-                // 20 pt inner zone on the live path (enhanced live
-                // path). At the end of the gesture, starting anywhere
-                // inside the 44 pt edge zone is enough — the enhanced
-                // end classifier is just 44 pt of travel, so a swipe
-                // that starts a little further from the edge still
-                // opens the taskbar once it has travelled far enough.
-                // (v14: the outward flick that used to open the
-                // Sources panel is gone — no outward branch here.)
-                let threshold = (live ? Self.livePanelInward : Self.endPanelInward)
-                    * panelSensitivityScale
-                let zoneOK = live ? inInnerZone : true
-                if dominant, zoneOK, abs(dx) > threshold {
-                    return .toggleAppPanel
-                }
-            }
-        }
-
-        // MARK: Panel open blocks switching (enhanced: panel priority)
-        if LCPanelManager.shared.isOpen { return nil }
+        // MARK: Dock expanded blocks switching
+        if isDockExpanded { return nil }
 
         // MARK: Switch edge — Show-Desktop toggle (v14)
         // The old previous/next cycle is gone. One swipe from the
@@ -733,15 +694,10 @@ import UIKit
         return nil
     }
 
-    /// Performs a judged gesture action. Panel toggles and the
-    /// desktop toggle share the 0.35 s lock, so one swipe can never
-    /// fire twice.
+    /// Performs a judged gesture action. The desktop toggle has
+    /// the 0.35 s lock, so one swipe can never fire twice.
     private func perform(_ action: GestureAction) {
         switch action {
-        case .toggleAppPanel:
-            guard Date() >= lockedUntil else { return }
-            lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
-            LCPanelManager.shared.togglePanel(.app)
         case .toggleDesktop:
             toggleDesktop()
         }
@@ -751,7 +707,10 @@ import UIKit
     /// "full" = whole edge height; "middle" = y 55%-93% (default —
     /// the enhanced build's hardcoded wide band); "lower" = y
     /// 70%-90% (narrow band). This setting is OUR OWN — the
-    /// enhanced build has no trigger-zone setting.
+    /// enhanced build has no trigger-zone setting. In v16 this
+    /// setting governs the Show-Desktop toggle; the Dock gesture
+    /// uses the ORIGINAL Dock's own edge-swipe logic (copied from
+    /// upstream — see MultitaskDockView.swift), not this band.
     private func isInsideVerticalBand(y: CGFloat, height: CGFloat) -> Bool {
         switch verticalZone {
         case "full":
@@ -761,6 +720,14 @@ import UIKit
         default: // "middle" and any unknown value
             return y >= height * 0.55 && y <= height * 0.93
         }
+    }
+
+    /// True while the Dock (taskbar) is expanded and on-screen.
+    /// Used for Dock priority: while the Dock is out, the
+    /// Show-Desktop toggle does nothing.
+    private var isDockExpanded: Bool {
+        guard #available(iOS 16.0, *) else { return false }
+        return MultitaskDockManager.shared.isTaskbarOut
     }
 
     // MARK: - Show-Desktop toggle (v14) + window lookup (D)
@@ -809,11 +776,11 @@ import UIKit
         // MultitaskDockManager is iOS 16+ only; on iOS 15 there are
         // no multitask windows to toggle.
         guard #available(iOS 16.0, *) else { return }
-        // Panel priority (enhanced): while a panel is open, the
+        // Dock priority (v16): while the Dock is expanded, the
         // toggle does nothing. (evaluateGesture already enforces
         // this; the guard here is defence in depth.)
-        guard !LCPanelManager.shared.isOpen else {
-            log("desktop-toggle NO-OP panel-open")
+        guard !isDockExpanded else {
+            log("desktop-toggle NO-OP dock-expanded")
             return
         }
         // One swipe = one toggle (0.35 s lock).
@@ -922,6 +889,11 @@ import UIKit
     /// Touch filtering, copied from the enhanced build's
     /// `gestureRecognizer:shouldReceive:` (rea report §2.2).
     /// Decides whether this recognizer should even track a touch:
+    /// 0. Dock edge (v16): a touch starting on the Dock edge is
+    ///    rejected — the Dock's own UIScreenEdgePanGestureRecognizer
+    ///    (MultitaskDockView) owns that edge, so this recognizer
+    ///    never tracks a Dock swipe. The switch edge is left when
+    ///    left-handed, right when right-handed.
     /// 1. The recognizer must sit on a UIWindow (ours always does;
     ///    the check is defensive). One recognizer per normal-level
     ///    window covers both the app-list layer and the guest-app
@@ -953,6 +925,23 @@ import UIKit
         // Only edge-zone touches are logged: a mid-screen tap being
         // rejected is normal and would flood the log.
         let inEdgeZone = location.x <= Self.edgeZone || location.x >= width - Self.edgeZone
+        // v16: the Dock edge belongs to the Dock's own
+        // UIScreenEdgePanGestureRecognizer (MultitaskDockView), not
+        // to this recognizer. The switch edge is left when
+        // left-handed, right when right-handed; the Dock edge is
+        // the other one. Rejecting here means this recognizer never
+        // tracks a Dock swipe, so it can neither block the Dock's
+        // edge pan nor double-fire the Dock toggle.
+        let dockEdgeIsLeft = !leftHanded
+        let onDockEdge = dockEdgeIsLeft
+            ? location.x <= Self.edgeZone
+            : location.x >= width - Self.edgeZone
+        if onDockEdge {
+            if inEdgeZone {
+                log("shouldReceive REJECT dock-edge at=\(pointString(location)) leftHanded=\(leftHanded)")
+            }
+            return false
+        }
         let viewName = touch.view.map { String(describing: type(of: $0)) } ?? "nil"
         // v13 smoothness: the vertical-band check is pure arithmetic,
         // so it runs first — most touches are rejected here before

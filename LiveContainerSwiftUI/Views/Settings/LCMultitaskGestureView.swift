@@ -62,13 +62,19 @@ struct LCMultitaskGestureView: View {
     // the 20 pt edge-origin zone itself is fixed, not a setting).
     @AppStorage("LCEdgeSwipeVerticalZone") var triggerZone = "middle"
 
-    // Taskbar (App panel): its own switch and sensitivity.
-    // (v14: the Sources-panel gesture and the hide-Dock gesture are
-    // gone — no settings rows for them any more. The Sources list
-    // itself is still in Settings; the Dock is hidden only by the
-    // 隐藏快捷栏 switch in the multitask page.)
-    @AppStorage("LCPanelGestureApp", store: LCUtils.appGroupUserDefault) var appPanelEnabled = true
-    @AppStorage("LCPanelGestureAppSensitivity", store: LCUtils.appGroupUserDefault) var appPanelSensitivity = "medium"
+    // Taskbar (Dock) gesture (v16): the Dock has NO switch and NO
+    // sensitivity of its own — it uses the ORIGINAL Dock's edge
+    // swipe (UIScreenEdgePanGestureRecognizer, 30 pt of horizontal
+    // travel, no band, no sensitivity). The master 内置手势 switch
+    // above disables it along with every other built-in edge
+    // gesture. (v14: the Sources-panel gesture and the hide-Dock
+    // gesture are gone — no settings rows for them any more. The
+    // Sources list itself is still in Settings; the Dock is hidden
+    // only by the 隐藏快捷栏 switch in the multitask page.)
+    // (The old LCPanelGestureApp switch + LCPanelGestureAppSensitivity
+    // menu are deleted with the LCPanelView panel in v16 — nothing
+    // reads them any more, and a switch nothing reads is a fake
+    // switch.)
 
     @State private var searchText = ""
 
@@ -217,26 +223,13 @@ struct LCMultitaskGestureView: View {
 
     @ViewBuilder
     private var appPanelSection: some View {
-        if matchesAny(["lc.gesture.appPanel".loc,
-                       "lc.gesture.sensitivity".loc]) {
+        // v16: description only — the Dock gesture has no switch
+        // and no sensitivity (see the note on the properties above).
+        // The footer text (lc.gesture.appPanelDesc[Left]) is the
+        // whole section: it tells the user which edge, how far, and
+        // what the × and 全部关闭 do.
+        if matchesTitle("lc.gesture.appPanel".loc) {
             SettingsSectionHeader(text: "lc.gesture.appPanel".loc)
-            SettingsCard {
-                if matchesTitle("lc.gesture.appPanel".loc) {
-                    HStack(spacing: 12) {
-                        SettingsIcon(systemName: "square.grid.2x2", color: .blue)
-                        Text("lc.gesture.appPanel".loc)
-                        Spacer()
-                        Toggle("", isOn: $appPanelEnabled)
-                            .labelsHidden()
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    SettingsRowDivider()
-                }
-                if matchesTitle("lc.gesture.sensitivity".loc) {
-                    sensitivityRow(selection: $appPanelSensitivity)
-                }
-            }
             SettingsSectionFooter(text: leftHanded
                 ? "lc.gesture.appPanelDescLeft".loc
                 : "lc.gesture.appPanelDesc".loc)
