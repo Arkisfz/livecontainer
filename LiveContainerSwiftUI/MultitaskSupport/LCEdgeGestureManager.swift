@@ -137,6 +137,13 @@ import UIKit
     /// fire a second one. One swipe = one action.
     private var liveFired = false
 
+    /// The hosted-content touch the sendEvent funnel is currently
+    /// following (v15, Problem 1). The funnel only tracks ONE touch
+    /// at a time, mirroring the window recognizer's
+    /// maximumNumberOfTouches = 1 — a second finger (e.g. a pinch
+    /// inside the app) must not reset the swipe being judged.
+    private var funnelTouch: UITouch?
+
     /// UUID of the window the last switch landed on, persisted so the
     /// fallback order survives a relaunch.
     private var lastSwitchedUUID: String? {
@@ -217,6 +224,7 @@ import UIKit
         // Prune recognizers for windows that are gone (collect the
         // keys first: removing from a dictionary while iterating it
         // is a runtime trap).
+        var newlyInstalled: [UIWindow] = []
         for window in installedRecognizers.keys.filter({ !windows.contains($0) }) {
             if let recognizer = installedRecognizers.removeValue(forKey: window) {
                 window.removeGestureRecognizer(recognizer)
@@ -231,6 +239,18 @@ import UIKit
             pan.delegate = self
             window.addGestureRecognizer(pan)
             installedRecognizers[window] = pan
+            newlyInstalled.append(window)
+        }
+        // v15: record which windows carry a recognizer (class + level),
+        // so the next diagnostic log can prove the recognizer is on the
+        // app's window. Logged only when something was actually added,
+        // so repeated installIfNeeded calls do not spam the log.
+        if !newlyInstalled.isEmpty {
+            let desc = installedRecognizers.keys
+                .map { "\(type(of: $0)) level=\($0.windowLevel.rawValue)" }
+                .sorted()
+                .joined(separator: ", ")
+            log("installed recognizers on: \(desc)")
         }
     }
 
@@ -431,46 +451,70 @@ import UIKit
     /// the small live thresholds, so a quick short flick works
     /// instead of dying at the old 80 pt .ended-only threshold.
     /// Sets liveFired so the .ended classifier does not fire again.
+    /// Thin wrapper now — the judging lives in judgeLive, shared
+    /// with the sendEvent funnel (v15).
     private func handlePanLive(_ recognizer: UIPanGestureRecognizer, in window: UIWindow) {
+        judgeLive(start: gestureStartPoint,
+                  current: recognizer.location(in: window),
+                  width: window.bounds.width,
+                  height: window.bounds.height,
+                  velocity: recognizer.velocity(in: window))
+    }
+
+    /// End path (state .ended): if the live path did not fire, run
+    /// the larger, more conservative end classifier once.
+    /// Thin wrapper now — the judging lives in judgeEnded, shared
+    /// with the sendEvent funnel (v15).
+    private func handlePanEnded(_ recognizer: UIPanGestureRecognizer, in window: UIWindow) {
+        judgeEnded(start: gestureStartPoint,
+                   end: recognizer.location(in: window),
+                   width: window.bounds.width,
+                   height: window.bounds.height,
+                   velocity: recognizer.velocity(in: window))
+    }
+
+    /// Shared live classifier: fire as soon as the swipe crosses the
+    /// small live thresholds. Sets liveFired so the end classifier
+    /// does not fire again. One swipe = one action. Used by BOTH the
+    /// window pan recognizer (handlePanLive) and the sendEvent funnel
+    /// (funnelTouchMoved) — one judging path, two touch sources, so
+    /// the two paths can never drift apart. Thresholds, vertical
+    /// band, sensitivity and left/right mirroring are all unchanged
+    /// (they live in evaluateGesture).
+    private func judgeLive(start: CGPoint, current: CGPoint, width: CGFloat, height: CGFloat,
+                           velocity: CGPoint = .zero) {
         guard isVirtualWindowMode else { return }
         guard !liveFired else { return }
-        let start = gestureStartPoint
-        let current = recognizer.location(in: window)
-        let width = window.bounds.width
-        let height = window.bounds.height
-        let dx = current.x - start.x
-        let dy = current.y - start.y
         // Must start inside the vertical trigger band, or the swipe
         // is ignored entirely (also checked in shouldReceive:;
         // kept here as a safety net).
         guard isInsideVerticalBand(y: start.y, height: height) else { return }
+        let dx = current.x - start.x
+        let dy = current.y - start.y
         guard let action = evaluateGesture(start: start, end: current, dx: dx, dy: dy,
-                                           velocity: recognizer.velocity(in: window),
-                                           width: width, live: true) else { return }
+                                           velocity: velocity, width: width, live: true) else { return }
         liveFired = true
         log("live action=\(action) dx=\(Int(dx)) dy=\(Int(dy))")
         perform(action)
     }
 
-    /// End path (state .ended): if the live path did not fire, run
-    /// the larger, more conservative end classifier once.
-    private func handlePanEnded(_ recognizer: UIPanGestureRecognizer, in window: UIWindow) {
+    /// Shared end classifier: if the live path did not fire, run the
+    /// larger, more conservative end classifier once. Used by BOTH
+    /// the window pan recognizer (handlePanEnded) and the sendEvent
+    /// funnel (funnelTouchEnded).
+    private func judgeEnded(start: CGPoint, end: CGPoint, width: CGFloat, height: CGFloat,
+                            velocity: CGPoint = .zero) {
         guard isVirtualWindowMode else { return }
         // Already fired live: one swipe = one action.
         guard !liveFired else { return }
-        let start = gestureStartPoint
-        let end = recognizer.location(in: window)
-        let width = window.bounds.width
-        let height = window.bounds.height
-        let dx = end.x - start.x
-        let dy = end.y - start.y
         guard isInsideVerticalBand(y: start.y, height: height) else {
             log("ended outside-band start=\(pointString(start)) zone=\(verticalZone)")
             return
         }
+        let dx = end.x - start.x
+        let dy = end.y - start.y
         if let action = evaluateGesture(start: start, end: end, dx: dx, dy: dy,
-                                        velocity: recognizer.velocity(in: window),
-                                        width: width, live: false) {
+                                        velocity: velocity, width: width, live: false) {
             log("ended action=\(action) dx=\(Int(dx)) dy=\(Int(dy))")
             perform(action)
             return
@@ -479,6 +523,131 @@ import UIKit
         // No gesture matched: nothing else to do. (v14: the old
         // Dock slide-back fallback is gone — no swipe reveals a
         // hidden Dock any more; only the 隐藏快捷栏 switch does.)
+    }
+
+    // MARK: - sendEvent funnel (v15, Problem 1 fallback)
+
+    /// ObjC entry point for the sendEvent funnel (UIKitHooks.m).
+    /// Called from the swizzled -[UIApplication sendEvent:] before
+    /// the original delivers the touch.
+    @objc static func funnelEvent(_ event: UIEvent) {
+        shared.funnelTouchEvent(event)
+    }
+
+    /// The sendEvent funnel. Why it exists: the window recognizer
+    /// is installed correctly (v15 verified: exactly one window in
+    /// the whole app, the recognizer is on it, nothing removes it,
+    /// installIfNeeded runs at init / key-window / visible /
+    /// master-switch — the same approach as the enhanced build,
+    /// REA §2.2 line 130 and line 368), yet the v14 log proves its
+    /// shouldReceive is NEVER called for touches inside a guest app
+    /// (zero entries in the whole app periods, not even a REJECT).
+    /// Touches landing on the hosted FBScene view
+    /// (_UISceneHostingView, rendered by the LiveProcess extension)
+    /// are forwarded to the guest scene before the host window's
+    /// gesture recognizers ever see them — so a recognizer alone
+    /// cannot receive app touches, and the funnel is needed. The
+    /// enhanced build has the same mechanism (CZFDockGestureFunnel
+    /// + czf_sendEvent:, REA §8 item 5 — its exact implementation
+    /// was not located by REA, so this is our own funnel built on
+    /// the same idea, not a copy).
+    ///
+    /// This only OBSERVES: the original sendEvent still delivers
+    /// the touch to the guest app normally. The funnel only judges
+    /// touches that land on hosted guest content — grid / Dock /
+    /// panel touches are left to the window recognizer, so the two
+    /// paths never double-fire (and the 0.35 s lock in perform /
+    /// toggleDesktop would swallow a double fire anyway).
+    func funnelTouchEvent(_ event: UIEvent) {
+        guard isVirtualWindowMode else { return }
+        guard edgeGesturesEnabled else { return }
+        guard let touches = event.allTouches, !touches.isEmpty else { return }
+        for touch in touches {
+            switch touch.phase {
+            case .began:
+                funnelTouchBegan(touch, event: event)
+            case .moved:
+                if touch === funnelTouch { funnelTouchMoved(touch) }
+            case .ended:
+                if touch === funnelTouch {
+                    funnelTouchEnded(touch)
+                    funnelTouch = nil
+                }
+            case .cancelled:
+                if touch === funnelTouch {
+                    funnelTouch = nil
+                    gestureStartPoint = .zero
+                    liveFired = false
+                }
+            default:
+                break
+            }
+        }
+    }
+
+    /// Funnel .began: only start tracking a touch that (a) starts in
+    /// the 44 pt edge zone AND inside the vertical trigger band
+    /// (cheap arithmetic — no hit test for the vast majority of
+    /// touches, which start mid-screen), and (b) lands on hosted
+    /// guest content. Anything else belongs to the window
+    /// recognizer (grid / Dock / panel) and is ignored here.
+    private func funnelTouchBegan(_ touch: UITouch, event: UIEvent) {
+        // Only follow one hosted touch at a time.
+        guard funnelTouch == nil else { return }
+        guard let window = touch.window ?? keyWindow else { return }
+        let location = touch.location(in: window)
+        let width = window.bounds.width
+        let height = window.bounds.height
+        let inEdgeZone = location.x <= Self.edgeZone || location.x >= width - Self.edgeZone
+        guard inEdgeZone, isInsideVerticalBand(y: location.y, height: height) else { return }
+        // The touch's own .view is not set yet at sendEvent time
+        // (hit-testing happens inside UIWindow.sendEvent:, which runs
+        // after this hook), so ask the window directly. hitTest is a
+        // pure hierarchy query — it does not deliver anything.
+        let hitView = touch.view ?? window.hitTest(location, with: event)
+        guard let hitView, isHostedContent(view: hitView) else { return }
+        funnelTouch = touch
+        gestureStartPoint = location
+        liveFired = false
+        log("funnel began start=\(pointString(location)) zone=\(verticalZone) leftHanded=\(leftHanded)")
+    }
+
+    /// Funnel .moved: same live classifier as the recognizer path.
+    private func funnelTouchMoved(_ touch: UITouch) {
+        guard let window = touch.window ?? keyWindow else { return }
+        judgeLive(start: gestureStartPoint,
+                  current: touch.location(in: window),
+                  width: window.bounds.width,
+                  height: window.bounds.height)
+    }
+
+    /// Funnel .ended: same end classifier as the recognizer path.
+    /// (velocity is .zero here — evaluateGesture's velocity is
+    /// unused since v14 deleted the Sources flick trigger.)
+    private func funnelTouchEnded(_ touch: UITouch) {
+        guard let window = touch.window ?? keyWindow else { return }
+        judgeEnded(start: gestureStartPoint,
+                   end: touch.location(in: window),
+                   width: window.bounds.width,
+                   height: window.bounds.height)
+        gestureStartPoint = .zero
+        liveFired = false
+    }
+
+    /// True when the view is inside a guest app's hosted scene
+    /// content (the _UISceneHostingView subtree), i.e. the touch
+    /// belongs to an open app rather than to LiveContainer's own
+    /// grid / Dock / panel. Reached via DockAppModel.view's
+    /// _viewDelegate() (the same mapping VirtualWindowsHostView's
+    /// status-bar tap uses) -> DecoratedAppSceneViewController ->
+    /// appSceneVC's contentView / view.
+    private func isHostedContent(view: UIView) -> Bool {
+        for app in MultitaskDockManager.shared.apps {
+            guard let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController else { continue }
+            if let contentView = vc.appSceneVC?.contentView, view.isDescendant(of: contentView) { return true }
+            if let appView = vc.appSceneVC?.view, view.isDescendant(of: appView) { return true }
+        }
+        return false
     }
 
     /// The single judging function, used by both the live path and

@@ -7,6 +7,7 @@
 @import ObjectiveC;
 #import "utils.h"
 #import "UIKitPrivate+MultitaskSupport.h"
+#import "LiveContainerSwiftUI-Swift.h"
 
 static BOOL LCHasRemoteSheetProviderSelector;
 
@@ -72,4 +73,37 @@ void UIKitFixesInit(void) {
         class_addMethod(FBSceneClass, @selector(hook__performUpdateWithoutActivation:), (IMP)hook_FBScene_performUpdateWithoutActivation, "v@:@");
         swizzle(FBSceneClass, @selector(_performUpdateWithoutActivation:), @selector(hook__performUpdateWithoutActivation:));
     }
+    // v15 (Problem 1): intercept every touch at the application level
+    // so the edge gestures work inside guest apps. The window pan
+    // recognizer is installed correctly (one window, recognizer on
+    // it, nothing removes it — verified in code), yet its
+    // shouldReceive is never called for touches inside a guest app:
+    // the hosted FBScene view forwards them to the guest scene
+    // before the host window's recognizers see them. So the funnel
+    // observes the touches here, before the original sendEvent
+    // delivers them — the same mechanism the enhanced build has
+    // (CZFDockGestureFunnel + czf_sendEvent:, REA §8 item 5).
+    // Installed once (UIKitFixesInit runs under dispatch_once from
+    // AppSceneViewController's init, before any app can be touched).
+    swizzle([UIApplication class], @selector(sendEvent:), @selector(hook_sendEvent:));
 }
+
+@interface UIApplication (LCEdgeGestureFunnel)
+- (void)hook_sendEvent:(UIEvent *)event;
+@end
+
+@implementation UIApplication (LCEdgeGestureFunnel)
+- (void)hook_sendEvent:(UIEvent *)event {
+    // Funnel app touches to the edge-gesture manager BEFORE the
+    // original sendEvent delivers them. The funnel only observes
+    // (it never consumes or cancels a touch) and only judges
+    // touches on hosted guest content — grid / Dock / panel touches
+    // are left to the window recognizer.
+    if (event.type == UIEventTypeTouches) {
+        [LCEdgeGestureManager funnelEvent:event];
+    }
+    // Implementations are exchanged by the swizzle, so this calls
+    // the ORIGINAL sendEvent.
+    [self hook_sendEvent:event];
+}
+@end

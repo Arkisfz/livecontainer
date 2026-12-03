@@ -50,7 +50,19 @@ enum LCPanelPage {
 final class LCPanelManager: ObservableObject {
     static let shared = LCPanelManager()
 
-    @Published var openPage: LCPanelPage? = nil
+    @Published var openPage: LCPanelPage? = nil {
+        didSet {
+            // v15 (Problem 2b): tell the (ObjC) window controllers
+            // the taskbar opened or closed, so a maximised window
+            // can show/hide its title bar. Only post when the value
+            // actually changed (openPanel can set the same page
+            // again).
+            guard oldValue != openPage else { return }
+            NotificationCenter.default.post(
+                name: Notification.Name(LCPanelStateBridge.visibilityDidChangeNotification),
+                object: nil)
+        }
+    }
 
     var isOpen: Bool { openPage != nil }
 
@@ -124,6 +136,18 @@ final class LCPanelManager: ObservableObject {
             .flatMap { $0.windows }
             .first { $0.isKeyWindow }
     }
+}
+
+/// ObjC bridge for the taskbar/panel state (v15, Problem 2b).
+/// DecoratedAppSceneViewController is ObjC and cannot see the
+/// Swift-only LCPanelManager, so it reads the panel state and the
+/// visibility-change notification name through here.
+@objc final class LCPanelStateBridge: NSObject {
+    /// True while the taskbar (or Sources drawer) is open.
+    @objc static var isPanelOpen: Bool { LCPanelManager.shared.isOpen }
+    /// Posted (no userInfo — observers re-read isPanelOpen) whenever
+    /// LCPanelManager.openPage changes.
+    @objc static let visibilityDidChangeNotification = "LCPanelVisibilityDidChange"
 }
 
 /// iOS 16+ only: the panel observes MultitaskDockManager (running
@@ -330,6 +354,16 @@ struct LCPanelRootView: View {
             .buttonStyle(.plain)
             // × close badge, top-right of the icon. Its own Button
             // on top, so tapping it closes instead of switching.
+            // v15 (Problem 3): the visible badge stays a 16 pt red
+            // circle, but the tappable area is 36×36 — the 16 pt hit
+            // target was nearly unhittable next to the 48 pt icon.
+            // contentShape(Rectangle()) makes the whole 36×36 area
+            // tappable, not just the visible circle. The 36×36 area
+            // is centred on the original circle's centre (offset
+            // 15,-15 instead of 5,-5), so the visible circle does
+            // not move, and the icon's centre (24,24) stays outside
+            // the × hit area — tapping the middle of an icon still
+            // switches to it.
             Button {
                 closeWindow(app: app)
             } label: {
@@ -338,9 +372,11 @@ struct LCPanelRootView: View {
                     .foregroundStyle(.white)
                     .frame(width: 16, height: 16)
                     .background(Color.red, in: Circle())
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .offset(x: 5, y: -5)
+            .offset(x: 15, y: -15)
         }
     }
 

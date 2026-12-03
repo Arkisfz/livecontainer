@@ -19,6 +19,11 @@
 // YES when this window collapsed the Dock because it was maximised
 // (LCMaximizeCollapseDock); cleared when the Dock is expanded again.
 @property(nonatomic) BOOL collapsedDockForMaximize;
+// YES while the glass taskbar is open (v15, Problem 2b). The title
+// bar follows the taskbar, not the Dock's isCollapsed: taskbar open
+// = window fullscreen (title bar shown); taskbar closed = screen
+// fullscreen (title bar hidden, when maximised).
+@property(nonatomic) BOOL panelOpen;
 @end
 
 @implementation DecoratedAppSceneViewController
@@ -32,17 +37,33 @@
     // v14: windows open maximised by default (like single-task
     // mode). An absent key means YES — the Settings toggle
     // (LCLaunchMultitaskMaximized, default ON) and this read stay
-    // in agreement. A saved per-app geometry still wins below.
-    _isMaximized = [NSUserDefaults.lcUserDefaults objectForKey:@"LCLaunchMultitaskMaximized"] == nil
+    // in agreement.
+    // v15 (Problem 2a): when "launch maximised" is ON, the saved
+    // per-app geometry must NOT drag a fresh window out of
+    // fullscreen — a saved maximized=NO (written before v14, when
+    // windows opened windowed) used to override the new default,
+    // so her apps kept opening with a title bar. The saved frame
+    // (ox/oy/w/h) is still applied by applySavedWindowGeometry
+    // below as the restore target; only the maximized flag is
+    // ignored here. When the setting is OFF, the saved per-app
+    // state still decides, as before.
+    BOOL launchMaximized = [NSUserDefaults.lcUserDefaults objectForKey:@"LCLaunchMultitaskMaximized"] == nil
         ? YES : [NSUserDefaults.lcUserDefaults boolForKey:@"LCLaunchMultitaskMaximized"];
+    _isMaximized = launchMaximized;
     _appSceneVC = [[AppSceneViewController alloc] initWithBundleId:bundleId dataUUID:dataUUID delegate:self];
     self.title = windowName;
-    // 记住窗口位置: a saved geometry for this app wins over the
-    // "launch maximised" default (it is per-app and more specific).
+    // 记住窗口位置: the saved frame is kept for restore, but it
+    // only decides the launch maximised state when the
+    // "launch maximised" setting is OFF.
     NSDictionary *savedGeometry = [self savedWindowGeometry];
-    if (savedGeometry) {
+    if (savedGeometry && !launchMaximized) {
         _isMaximized = [savedGeometry[@"maximized"] boolValue];
     }
+    // v15 (Problem 2b): read the taskbar's current state BEFORE
+    // setupDecoratedView runs updateVerticalConstraints, so a window
+    // created while the taskbar is open starts with its title bar
+    // shown (window fullscreen), not hidden.
+    self.panelOpen = [LCPanelStateBridge isPanelOpen];
     [self setupDecoratedView];
     if (savedGeometry) {
         [self applySavedWindowGeometry:savedGeometry];
@@ -111,7 +132,29 @@
         [self adjustNavigationBarButtonSpacingWithNegativeSpacing:-8.0 rightMargin:-4.0];
     });
 
+    // v15 (Problem 2b): re-run updateVerticalConstraints whenever
+    // the taskbar opens or closes, so the title bar follows the
+    // taskbar (open = window fullscreen, title bar shown;
+    // closed = screen fullscreen, title bar hidden).
+    [[NSNotificationCenter defaultCenter] addObserver:self
+                                             selector:@selector(panelVisibilityDidChange:)
+                                                 name:LCPanelStateBridge.visibilityDidChangeNotification
+                                               object:nil];
+
     return self;
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+}
+
+// v15 (Problem 2b): the taskbar opened or closed. Re-read its state
+// and re-apply the title-bar rule. Every window gets the
+// notification; a windowed window's title bar is unaffected because
+// hideWindowBar also requires isMaximized.
+- (void)panelVisibilityDidChange:(NSNotification *)note {
+    self.panelOpen = [LCPanelStateBridge isPanelOpen];
+    [self updateVerticalConstraints];
 }
 
 - (void)setupDecoratedView {
@@ -723,7 +766,16 @@
     [self.view layoutIfNeeded];
     [UIView animateWithDuration:0.3 animations:^{
         BOOL bottomWindowBar = [NSUserDefaults.lcSharedDefaults boolForKey:@"LCMultitaskBottomWindowBar"];
-        BOOL hideWindowBar = MultitaskDockManager.shared.isCollapsed && self.isMaximized;
+        // v15 (Problem 2b): the title bar follows the maximised /
+        // taskbar state, NOT the Dock's isCollapsed. Maximised +
+        // taskbar closed = screen fullscreen (no title bar);
+        // maximised + taskbar open = window fullscreen (title bar
+        // shown, so the user sees the window controls while picking
+        // from the taskbar); windowed = title bar always shown.
+        // (Before: hideWindowBar required the Dock to be collapsed,
+        // which only happens via the maximise button — a window
+        // opened already-maximised kept its title bar.)
+        BOOL hideWindowBar = self.isMaximized && !self.panelOpen;
         CGFloat navBarHeight = hideWindowBar ? 0 : 44;
         self.navigationBar.alpha = hideWindowBar ? 0 : 1;
         self.navigationBar.hidden = hideWindowBar;
