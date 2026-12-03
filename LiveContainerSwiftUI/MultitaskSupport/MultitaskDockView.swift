@@ -1453,6 +1453,7 @@ struct LoadingIconView: View {
 /// the Dock. The title bar can sit at the TOP or at the BOTTOM
 /// of the window (bottomWindowBar setting); the check uses the
 /// bar's actual frame, so both are covered.
+@available(iOS 16.0, *)
 private final class DockDismissOverlayView: UIView {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard let window = self.window else { return super.hitTest(point, with: event) }
