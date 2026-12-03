@@ -504,7 +504,15 @@ static UITextField *LGFindNativeSearchField(UIView *view, UIView *skip) {
     UINavigationController *nav = self.navigationController;
     if (nav && !nav.navigationBarHidden && nav.navigationBar) {
         CGRect bar = [nav.navigationBar convertRect:nav.navigationBar.bounds toView:self.view];
-        return MAX(0, CGRectGetMaxY(bar));
+        CGFloat bottom = CGRectGetMaxY(bar);
+        // v24c: when the keyboard is up, this conversion can return a bogus
+        // value (~854, below the screen) and push the whole collection
+        // off-screen with height 0 — the search count updates but no icon
+        // ever appears (log: top=856, frame y=904 h=0). If the value is
+        // outside the view, fall back to the safe-area top instead.
+        if (bottom >= 0 && bottom <= self.view.bounds.size.height) {
+            return MAX(0, bottom);
+        }
     }
     return self.view.safeAreaInsets.top;
 }
@@ -583,6 +591,12 @@ static UITextField *LGFindNativeSearchField(UIView *view, UIView *skip) {
     CGFloat footerGap = 14;
     self.footer.frame = CGRectMake(0, MAX(0, h-safe.bottom-footerHeight-footerGap), w, footerHeight);
     CGFloat headerHeight = 40 + (hasNativeSearch ? 8 : 48);
+    // v24c: safety net — if top is still bogus (e.g. 856 when the keyboard is
+    // up), the collection is pushed off-screen with height 0 and no icon
+    // ever appears, even though the count is right. Clamp top so at least
+    // one row (~100pt) stays visible.
+    CGFloat maxTop = h - headerHeight - safe.bottom - footerHeight - footerGap - 2 - 100;
+    if (top > maxTop) top = MAX(0, maxTop);
     CGRect frame = CGRectMake(0, top+headerHeight, w, MAX(0, h-top-headerHeight-safe.bottom-footerHeight-footerGap-2));
     BOOL resized = !CGSizeEqualToSize(self.collection.bounds.size, frame.size);
     self.collection.frame = frame;
