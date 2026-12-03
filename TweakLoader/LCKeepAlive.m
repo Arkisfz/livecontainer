@@ -55,7 +55,7 @@
 #import "../LiveContainer/utils.h"
 #import "LCSharedUtils.h"
 
-static UIBackgroundTaskIdentifier keepAliveTask = UIBackgroundTaskInvalid;
+static UIBackgroundTaskIdentifier keepAliveTask = 0; // == UIBackgroundTaskInvalid (0), which is an extern const, not a compile-time constant, so it cannot initialise a static variable.
 
 // Silent-audio engine state (kept in static strong references).
 static id lcAudioEngine = nil;      // AVAudioEngine *
