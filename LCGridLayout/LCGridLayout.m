@@ -281,6 +281,24 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
     }
     for (UIView *sub in view.subviews) LGCollectSearchFields(sub, skip, result);
 }
+// v24: find the visible native search text field itself (the bottom pill),
+// skipping our own overlay. Same "Search" class-name rule as the
+// notification mirror, and the same size rule as the frame collector.
+static UITextField *LGFindNativeSearchField(UIView *view, UIView *skip) {
+    if (!view || view == skip || view.hidden || view.alpha < 0.01) return nil;
+    if ([view isKindOfClass:UITextField.class]) {
+        NSString *name = NSStringFromClass(view.class);
+        if ([name containsString:@"Search"] && view.window) {
+            CGRect inWindow = [view convertRect:view.bounds toView:nil];
+            if (inWindow.size.width >= 60 && inWindow.size.height >= 1) return (UITextField *)view;
+        }
+    }
+    for (UIView *sub in view.subviews) {
+        UITextField *found = LGFindNativeSearchField(sub, skip);
+        if (found) return found;
+    }
+    return nil;
+}
 
 @interface LGPassView : UIView
 @end
@@ -569,6 +587,12 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
     self.collection.frame = frame;
     self.returnButton.frame = CGRectMake(MAX(8,w-150), MAX(0,h-safe.bottom-54), 138, 44);
     if (resized) [self.collection.collectionViewLayout invalidateLayout];
+    // v24: also sync the native search text here, not only on the
+    // notification — SwiftUI's .searchable clears the field
+    // programmatically (no UITextFieldTextDidChangeNotification), so
+    // without this the filter stayed stuck on the old query after
+    // clearing (the "invisible characters" Zoe had to delete).
+    [self lgSyncNativeSearchText];
 }
 - (void)applyMode {
     self.panel.hidden = self.nativeMode;
@@ -598,6 +622,13 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
     NSString *counter = [NSString localizedStringWithFormat:fmt, (long long)self.filtered.count];
     self.footer.text = counter;
     [self.collection reloadData];
+    // v24: make the filtered cells actually appear. reloadData alone left
+    // the list blank while searching (the layout stayed stale), and a stale
+    // content offset could hide the single result off-screen. Force the
+    // layout now and show the matches from the top.
+    [self.collection.collectionViewLayout invalidateLayout];
+    [self.collection setContentOffset:CGPointZero animated:NO];
+    [self.collection layoutIfNeeded];
 }
 - (void)searchBar:(UISearchBar *)searchBar textDidChange:(NSString *)searchText { [self filter]; }
 - (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar { [searchBar resignFirstResponder]; }
@@ -1025,6 +1056,22 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
     LGLog(@"Hidden apps unlocked for this session");
 }
 
+// v24: sync the native search text on every layout pass, not only on the
+// text-change notification. SwiftUI's .searchable clears/sets the field
+// programmatically, which posts no UITextFieldTextDidChangeNotification,
+// so the notification mirror alone left the filter stuck on the old query
+// after clearing. Reading the field's live text here catches the clear.
+- (void)lgSyncNativeSearchText {
+    if (!self.search.hidden || self.nativeMode) return;
+    UIWindow *window = self.view.window;
+    if (!window) return;
+    UITextField *field = LGFindNativeSearchField(window.rootViewController.view, self.view);
+    if (!field) return;
+    NSString *text = field.text ?: @"";
+    if ([self.search.text isEqualToString:text]) return;
+    self.search.text = text;
+    [self filter];
+}
 - (void)mirrorNativeSearchText:(id)object {
     if (![object isKindOfClass:UITextField.class] || self.nativeMode) return;
     UITextField *field = (UITextField *)object;
