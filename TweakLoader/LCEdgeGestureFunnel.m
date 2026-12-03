@@ -130,6 +130,25 @@ static BOOL LCEdgeIsVirtualWindowMode(void) {
 // identical to a missing funnel), plus every guard outcome and
 // every posted notification. Rotates past 100 KB.
 
+// v22: persistent log handle (mirrors the host's v13 fix). The old
+// code opened + seeked + wrote + closed the file on EVERY log line,
+// on the guest app's main thread, for every edge-zone touch. Now
+// the handle is opened once and reused; rotation (close, wipe,
+// reopen) only happens past 100 KB.
+static NSFileHandle *LCEdgeGuestLogHandle = nil;
+static unsigned long long LCEdgeGuestLogBytesWritten = 0;
+
+static NSFileHandle *LCEdgeGuestLogOpenHandle(NSURL *url) {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    if (![fm fileExistsAtPath:url.path]) [fm createFileAtPath:url.path contents:nil attributes:nil];
+    NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:url.path];
+    if (!handle) return nil;
+    [handle seekToEndOfFile];
+    NSDictionary *attrs = [fm attributesOfItemAtPath:url.path error:nil];
+    LCEdgeGuestLogBytesWritten = [attrs[NSFileSize] unsignedLongLongValue];
+    return handle;
+}
+
 static NSURL *LCEdgeGuestLogURL(void) {
     NSURL *groupPath = [NSClassFromString(@"LCSharedUtils") appGroupPath];
     if (groupPath) return [groupPath URLByAppendingPathComponent:LCEdgeGuestLogFileName];
@@ -151,17 +170,21 @@ static void LCEdgeGuestLog(NSString *format, ...) {
     NSString *line = [NSString stringWithFormat:@"[%@] %@\n", [formatter stringFromDate:[NSDate date]], msg];
     NSURL *url = LCEdgeGuestLogURL();
     if (!url) return;
-    NSFileManager *fm = [NSFileManager defaultManager];
-    NSDictionary *attrs = [fm attributesOfItemAtPath:url.path error:nil];
-    if ([attrs[NSFileSize] unsignedLongLongValue] > LCEdgeGuestLogMaxBytes) {
-        [fm removeItemAtURL:url error:nil];
+    if (!LCEdgeGuestLogHandle) {
+        LCEdgeGuestLogHandle = LCEdgeGuestLogOpenHandle(url);
     }
-    if (![fm fileExistsAtPath:url.path]) [fm createFileAtPath:url.path contents:nil attributes:nil];
-    NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:url.path];
-    if (!handle) return;
-    [handle seekToEndOfFile];
-    [handle writeData:[line dataUsingEncoding:NSUTF8StringEncoding]];
-    [handle closeFile];
+    // Rotate: close, wipe, reopen on a fresh file.
+    if (LCEdgeGuestLogBytesWritten > LCEdgeGuestLogMaxBytes) {
+        [LCEdgeGuestLogHandle closeFile];
+        LCEdgeGuestLogHandle = nil;
+        [[NSFileManager defaultManager] removeItemAtURL:url error:nil];
+        LCEdgeGuestLogBytesWritten = 0;
+        LCEdgeGuestLogHandle = LCEdgeGuestLogOpenHandle(url);
+    }
+    if (!LCEdgeGuestLogHandle) return;
+    NSData *data = [line dataUsingEncoding:NSUTF8StringEncoding];
+    [LCEdgeGuestLogHandle writeData:data];
+    LCEdgeGuestLogBytesWritten += data.length;
 }
 
 // MARK: - Judging (mirror of LCEdgeGestureManager.evaluateGesture)

@@ -217,6 +217,7 @@
 				BackgroundTasks.m,
 				DocumentPicker.m,
 				LCEdgeGestureFunnel.m,
+				LCKeepAlive.m,
 				Notification.m,
 				TweakLoader.m,
 				"UIKit+GuestHooks.m",
