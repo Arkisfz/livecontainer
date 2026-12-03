@@ -371,6 +371,7 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
 @property(nonatomic, strong) LGEntry *pressEntry;
 @property(nonatomic) CGPoint pressStart;
 @property(nonatomic) BOOL hadNativeTopSearch;
+@property(nonatomic) BOOL hadNativeSearch;
 @property(nonatomic) CGFloat lastTopInset;
 @property(nonatomic) UIEdgeInsets lastSafeInsets;
 @property(nonatomic, strong) NSMutableSet<NSString *> *pendingIcons;
@@ -496,9 +497,10 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
 - (void)lgSyncLayout {
     CGFloat top = [self lgTopInset];
     UIEdgeInsets safe = self.view.safeAreaInsets;
-    BOOL hasNativeSearch = !CGRectIsEmpty([self lgTopNativeSearchFrame]);
+    BOOL hasNativeSearch = !CGRectIsEmpty([self lgNativeSearchFrame]);
+    BOOL hasNativeTopSearch = !CGRectIsEmpty([self lgTopNativeSearchFrame]);
     if (fabs(top - self.lastTopInset) > 0.5 || !UIEdgeInsetsEqualToEdgeInsets(safe, self.lastSafeInsets) ||
-        hasNativeSearch != self.hadNativeTopSearch) {
+        hasNativeSearch != self.hadNativeSearch || hasNativeTopSearch != self.hadNativeTopSearch) {
         [self.view setNeedsLayout];
     }
 }
@@ -517,22 +519,43 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
     }
     return result;
 }
+- (CGRect)lgNativeSearchFrame {
+    UIWindow *window = self.view.window;
+    if (!window) return CGRectZero;
+    NSMutableArray<NSValue *> *frames = [NSMutableArray new];
+    LGCollectSearchFields(window.rootViewController.view, self.view, frames);
+    CGRect result = CGRectZero;
+    for (NSValue *value in frames) {
+        CGRect inSelf = [window convertRect:value.CGRectValue toView:self.view];
+        if (inSelf.size.width < 60 || inSelf.size.height < 1) continue;
+        result = CGRectIsEmpty(result) ? inSelf : CGRectUnion(result, inSelf);
+    }
+    return result;
+}
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     // The overlay covers the whole host view (so nothing leaks through the
     // translucent tab bar); interactive content stays inside the safe area.
     UIEdgeInsets safe = self.view.safeAreaInsets;
     CGFloat w = self.view.bounds.size.width, h = self.view.bounds.size.height;
-    CGRect nativeSearch = [self lgTopNativeSearchFrame];
-    BOOL hasNativeTopSearch = !CGRectIsEmpty(nativeSearch);
-    self.search.hidden = hasNativeTopSearch;
+    // Zoe 2026-12-03: keep only the native search pill (bottom); the grid's
+    // own top search bar goes away. The native field is no longer at the top
+    // in v23 (it sits at the bottom), so detect it anywhere: hiding our search
+    // also switches on mirrorNativeSearchText, so typing in the native pill
+    // filters the grid.
+    CGRect nativeSearch = [self lgNativeSearchFrame];
+    BOOL hasNativeSearch = !CGRectIsEmpty(nativeSearch);
+    CGRect topNativeSearch = [self lgTopNativeSearchFrame];
+    BOOL hasNativeTopSearch = !CGRectIsEmpty(topNativeSearch);
+    self.search.hidden = hasNativeSearch;
     CGFloat top = [self lgTopInset] + 2;
     // Compact mode removes the phantom large-title inset, but only when there is
     // no native search field to sit below.
     if (!hasNativeTopSearch && [NSUserDefaults.standardUserDefaults boolForKey:LGCompactTop]) top = MAX(0, top - 44);
-    if (hasNativeTopSearch) top = MAX(top, CGRectGetMaxY(nativeSearch) + 4);
+    if (hasNativeTopSearch) top = MAX(top, CGRectGetMaxY(topNativeSearch) + 4);
     self.lastTopInset = [self lgTopInset];
     self.lastSafeInsets = safe;
+    self.hadNativeSearch = hasNativeSearch;
     self.hadNativeTopSearch = hasNativeTopSearch;
     self.panel.frame = self.view.bounds;
     self.backgroundView.frame = self.panel.bounds;
@@ -542,7 +565,7 @@ static void LGCollectSearchFields(UIView *view, UIView *skip, NSMutableArray<NSV
     CGFloat footerHeight = MAX(24, self.footer.font.lineHeight + 2);
     CGFloat footerGap = 14;
     self.footer.frame = CGRectMake(0, MAX(0, h-safe.bottom-footerHeight-footerGap), w, footerHeight);
-    CGFloat headerHeight = 40 + (hasNativeTopSearch ? 8 : 48);
+    CGFloat headerHeight = 40 + (hasNativeSearch ? 8 : 48);
     CGRect frame = CGRectMake(0, top+headerHeight, w, MAX(0, h-top-headerHeight-safe.bottom-footerHeight-footerGap-2));
     BOOL resized = !CGSizeEqualToSize(self.collection.bounds.size, frame.size);
     self.collection.frame = frame;
