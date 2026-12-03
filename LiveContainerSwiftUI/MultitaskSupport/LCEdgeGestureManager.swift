@@ -237,11 +237,11 @@ import UIKit
         let nameString = name.rawValue as String
         DispatchQueue.main.async {
             switch nameString {
-            case Self.guestToggleDockNotification:
+            case LCEdgeGestureManager.guestToggleDockNotification:
                 LCEdgeGestureManager.shared.toggleDock()
-            case Self.guestToggleDesktopNotification:
+            case LCEdgeGestureManager.guestToggleDesktopNotification:
                 LCEdgeGestureManager.shared.toggleDesktop()
-            case Self.guestDismissDockNotification:
+            case LCEdgeGestureManager.guestDismissDockNotification:
                 LCEdgeGestureManager.shared.dismissDockFromGuest()
             default:
                 break
