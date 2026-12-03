@@ -132,6 +132,7 @@ import UIKit
     /// MultitaskDockView.Constants.edgeSwipeThreshold, copied in
     /// v16). No sensitivity scaling, no velocity — the Dock only
     /// asks how far the swipe travelled.
+    private static let dockToggleDistance: CGFloat = 30
 
     // MARK: - State
 
