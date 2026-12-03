@@ -239,6 +239,25 @@ struct LCSettingsView: View {
             .background(Color(UIColor.systemGroupedBackground))
             .navigationTitle("lc.tabView.settings".loc)
             .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                // v23: no bottom tab bar any more — this circular "<"
+                // returns to the Apps page. Same look as the App
+                // Settings sub-page's back button (white circle,
+                // black chevron, no text).
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        sharedModel.selectedTab = .apps
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 34, height: 34)
+                            .background(Circle().fill(Color(UIColor.systemBackground)))
+                            .shadow(color: .black.opacity(0.12), radius: 4, x: 0, y: 1)
+                    }
+                    .accessibilityLabel("lc.tabView.apps".loc)
+                }
+            }
         }
         .navigationViewStyle(StackNavigationViewStyle())
         .alert("lc.common.error".loc, isPresented: $errorShow) {

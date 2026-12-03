@@ -22,23 +22,19 @@ struct LCTabView: View {
     let pub = NotificationCenter.default.publisher(for: UIScene.didDisconnectNotification)
     
     var body: some View {
-        TabView(selection: $sharedModel.selectedTab) {
-            // Only Apps and Settings stay in the bottom tab bar. Sources and
-            // Tweaks are rarely used, so they moved into Settings as rows
-            // (see LCSettingsView); their tab items were removed here, but
-            // the views themselves are unchanged. Icons below are the
-            // original ones.
-            LCAppListView()
-                .tabItem {
-                    Label("lc.tabView.apps".loc, systemImage: "square.stack.3d.up.fill")
-                }
-                .tag(LCTabIdentifier.apps)
-            
-            LCSettingsView()
-                .tabItem {
-                    Label("lc.tabView.settings".loc, systemImage: "gearshape.fill")
-                }
-                .tag(LCTabIdentifier.settings)
+        // v23: the bottom tab bar is gone (App + Settings). The Apps
+        // page is the root page (it always was the default); Settings
+        // opens from the gear button in the Apps page's top-right
+        // capsule and returns via its own circular "<" button — both
+        // flip sharedModel.selectedTab, which stays the single source
+        // of truth so deep links (dispatchURL below) keep working
+        // exactly as before.
+        Group {
+            if sharedModel.selectedTab == .settings {
+                LCSettingsView()
+            } else {
+                LCAppListView()
+            }
         }
         .downloadAlert(helper: downloadHelper)
         .environmentObject(downloadHelper)

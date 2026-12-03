@@ -25,9 +25,10 @@
 //  app. It did not — the v17 log proves it never fired inside
 //  fullscreen apps while this UIPan received those touches.
 //  v18: the Dock edge is driven by THIS plain pan too, with
-//  the original Dock's rules: no vertical band, no sensitivity,
-//  no velocity — just the Dock edge + 30 pt of horizontal
-//  travel.)
+//  the original Dock's rules: no sensitivity, no velocity —
+//  just the Dock edge + 30 pt of horizontal travel. v23: the
+//  Dock edge only fires in the lower half of the screen (start
+//  below the screen midline), to stop accidental triggers.)
 //
 //  Rules (right-handed wording; every left/right direction mirrors
 //  when LCEdgeSwipeLeftHanded is on — the mirror of the enhanced
@@ -41,8 +42,9 @@
 //    A swipe starting outside the band is ignored entirely. This
 //    setting is OUR OWN — the enhanced build has no trigger-zone
 //    setting; its band is hardcoded. (v16: the band governs ONLY
-//    the Show-Desktop toggle; the Dock gesture has no band — the
-//    original Dock's logic has none.)
+//    the Show-Desktop toggle. The Dock gesture has its own rule
+//    instead: v23, it only fires below the screen midline —
+//    lower half only, independent of this setting.)
 //  - Live triggers (while swiping): toggle inward 24 pt,
 //    toggle outward 6 pt. All distances are scaled by the
 //    sensitivity of that gesture: low x1.5,
@@ -81,9 +83,11 @@
 //  - v16 Dock gesture (Dock edge — the opposite edge): the
 //    ORIGINAL Dock's edge-swipe logic, restored in
 //    MultitaskDockView (UIScreenEdgePanGestureRecognizer on the
-//    key window, |translation.x| > 30 pt, no band, no velocity,
+//    key window, |translation.x| > 30 pt, no velocity,
 //    no sensitivity). One swipe toggles the Dock: collapsed /
 //    hidden -> expanded (pop-out), expanded -> collapsed (close).
+//    v23: it only fires below the screen midline (lower half
+//    only), to stop accidental triggers.
 //    The Sources-panel gesture and the hide-Dock gesture stay
 //    deleted (v14); LCHideDock direct-hide switch stays.
 //  - The yellow arc and the window-preview overview are NOT
@@ -547,14 +551,16 @@ import UIKit
         guard !liveFired else { return }
         // Must start inside the vertical trigger band, or the swipe
         // is ignored entirely (also checked in shouldReceive:;
-        // kept here as a safety net). v18: a Dock-edge swipe skips
-        // the band — the Dock edge is a dedicated edge (see
-        // evaluateGesture), and Zoe swipes it at mid-screen height.
+        // kept here as a safety net). v23: a Dock-edge swipe fires
+        // only below the screen midline (lower half); the switch
+        // edge keeps the band check.
         let dockEdgeIsLeft = !leftHanded
         let onDockEdge = dockEdgeIsLeft
             ? start.x <= Self.edgeZone
             : start.x >= width - Self.edgeZone
-        if !onDockEdge {
+        if onDockEdge {
+            guard isBelowMidline(y: start.y, height: height) else { return }
+        } else {
             guard isInsideVerticalBand(y: start.y, height: height) else { return }
         }
         let dx = current.x - start.x
@@ -575,13 +581,19 @@ import UIKit
         guard isVirtualWindowMode else { return }
         // Already fired live: one swipe = one action.
         guard !liveFired else { return }
-        // v18: a Dock-edge swipe skips the vertical band (same rule
-        // as judgeLive).
+        // v23: a Dock-edge swipe fires only below the screen
+        // midline (same rule as judgeLive); the switch edge keeps
+        // the band check.
         let dockEdgeIsLeft = !leftHanded
         let onDockEdge = dockEdgeIsLeft
             ? start.x <= Self.edgeZone
             : start.x >= width - Self.edgeZone
-        if !onDockEdge {
+        if onDockEdge {
+            guard isBelowMidline(y: start.y, height: height) else {
+                log("ended dock-above-midline start=\(pointString(start))")
+                return
+            }
+        } else {
             guard isInsideVerticalBand(y: start.y, height: height) else {
                 log("ended outside-band start=\(pointString(start)) zone=\(verticalZone)")
                 return
@@ -664,10 +676,11 @@ import UIKit
     /// Funnel .began: only start tracking a touch that (a) starts in
     /// the 44 pt edge zone AND inside the vertical trigger band
     /// (cheap arithmetic — no hit test for the vast majority of
-    /// touches, which start mid-screen) — v18: a Dock-edge touch
-    /// skips the band, same rule as the window recognizer — and
-    /// (b) lands on hosted guest content. Anything else belongs to
-    /// the window recognizer (grid / Dock) and is ignored here.
+    /// touches, which start mid-screen) — v23: a Dock-edge touch
+    /// fires only below the screen midline (lower half), the switch
+    /// edge keeps the band — and (b) lands on hosted guest content.
+    /// Anything else belongs to the window recognizer (grid / Dock)
+    /// and is ignored here.
     private func funnelTouchBegan(_ touch: UITouch, event: UIEvent) {
         // Only follow one hosted touch at a time.
         guard funnelTouch == nil else { return }
@@ -676,15 +689,17 @@ import UIKit
         let width = window.bounds.width
         let height = window.bounds.height
         let inEdgeZone = location.x <= Self.edgeZone || location.x >= width - Self.edgeZone
-        // v18: a Dock-edge touch skips the vertical band — the
-        // funnel and the window recognizer share one judging path
+        // v23: Dock edge = below the midline; switch edge = the band.
+        // The funnel and the window recognizer share one judging path
         // (judgeLive/judgeEnded), so they must agree on what starts
         // a gesture.
         let dockEdgeIsLeft = !leftHanded
         let onDockEdge = dockEdgeIsLeft
             ? location.x <= Self.edgeZone
             : location.x >= width - Self.edgeZone
-        guard inEdgeZone, onDockEdge || isInsideVerticalBand(y: location.y, height: height) else { return }
+        let dockStartOK = onDockEdge && isBelowMidline(y: location.y, height: height)
+        let switchStartOK = !onDockEdge && isInsideVerticalBand(y: location.y, height: height)
+        guard inEdgeZone, dockStartOK || switchStartOK else { return }
         // The touch's own .view is not set yet at sendEvent time
         // (hit-testing happens inside UIWindow.sendEvent:, which runs
         // after this hook), so ask the window directly. hitTest is a
@@ -753,8 +768,9 @@ import UIKit
     /// That recognizer never fired inside fullscreen guest apps,
     /// so v18 deleted it and this manager drives the Dock
     /// directly (Dock branch below). The Dock rules are unchanged:
-    /// no vertical band, no sensitivity — just the Dock edge +
-    /// 30 pt of horizontal travel.
+    /// no sensitivity — just the Dock edge + 30 pt of horizontal
+    /// travel. v23: the Dock edge only fires below the screen
+    /// midline (lower half).
     ///
     /// v17: NO Dock guard. The Show-Desktop toggle is never
     /// blocked by the Dock being expanded — the Dock is often
@@ -769,9 +785,9 @@ import UIKit
     /// fullscreen guest apps, while this UIPan does receive those
     /// touches, so this recognizer drives the Dock directly
     /// (evaluateGesture's Dock branch, perform -> toggleDock).
-    /// Dock-edge swipes skip the vertical band (Zoe swipes the
-    /// Dock edge at mid-screen height) and use the original
-    /// Dock's 30 pt travel threshold, no sensitivity, no velocity.
+    /// Dock-edge swipes fire only below the screen midline (v23,
+    /// lower half) and use the original Dock's 30 pt travel
+    /// threshold, no sensitivity, no velocity.
     /// The switch edge is untouched by this change.
     private func evaluateGesture(start: CGPoint, end: CGPoint, dx: CGFloat, dy: CGFloat,
                                  velocity: CGPoint, width: CGFloat, live: Bool) -> GestureAction? {
@@ -811,13 +827,13 @@ import UIKit
         // fired inside fullscreen guest apps (v17), but this UIPan
         // does receive those touches — so this recognizer drives
         // the Dock directly. The Dock edge is the other edge
-        // (left-handed = right edge). No vertical band (the band
-        // is already skipped for Dock-edge touches in
-        // shouldReceive/judgeLive/judgeEnded), no sensitivity
-        // scaling, no velocity — the original Dock only asked how
-        // far the swipe travelled: 30 pt, horizontal-dominant (the
-        // dominance guard replaces the inward-only enforcement
-        // that UIScreenEdgePan had for free, so a vertical scroll
+        // (left-handed = right edge). v23: lower half only (the
+        // midline rule is enforced in shouldReceive/judgeLive/
+        // judgeEnded/funnelTouchBegan); no sensitivity scaling, no
+        // velocity — the original Dock only asked how far the swipe
+        // travelled: 30 pt, horizontal-dominant (the dominance
+        // guard replaces the inward-only enforcement that
+        // UIScreenEdgePan had for free, so a vertical scroll
         // starting at the edge cannot pop the Dock out). Either
         // direction toggles — a toggle has no direction.
         do {
@@ -884,14 +900,22 @@ import UIKit
         }
     }
 
+    /// v23: the Dock edge only fires in the lower half of the
+    /// screen (start below the screen midline), to stop accidental
+    /// triggers. Independent of the trigger-zone setting, which
+    /// governs only the Show-Desktop toggle.
+    private func isBelowMidline(y: CGFloat, height: CGFloat) -> Bool {
+        y > height * 0.5
+    }
+
     /// Vertical trigger band check for the gesture's start point.
     /// "full" = whole edge height; "middle" = y 55%-93% (default —
     /// the enhanced build's hardcoded wide band); "lower" = y
     /// 70%-90% (narrow band). This setting is OUR OWN — the
     /// enhanced build has no trigger-zone setting. In v16 this
     /// setting governs the Show-Desktop toggle; the Dock gesture
-    /// uses the ORIGINAL Dock's own edge-swipe logic (copied from
-    /// upstream — see MultitaskDockView.swift), not this band.
+    /// uses its own rule instead (v23: below the screen midline),
+    /// not this band.
     private func isInsideVerticalBand(y: CGFloat, height: CGFloat) -> Bool {
         switch verticalZone {
         case "full":
@@ -1115,9 +1139,9 @@ import UIKit
     /// 0. Dock edge (v18): a touch starting on the Dock edge is
     ///    tracked by THIS recognizer — it drives the Dock directly
     ///    now (the Dock's own edge recognizer never fired inside
-    ///    fullscreen guest apps). A Dock-edge touch skips the
-    ///    vertical band (check 2). The switch edge is left when
-    ///    left-handed, right when right-handed.
+    ///    fullscreen guest apps). v23: a Dock-edge touch fires only
+    ///    below the screen midline (check 2). The switch edge is
+    ///    left when left-handed, right when right-handed.
     /// 1. The recognizer must sit on a UIWindow (ours always does;
     ///    the check is defensive). One recognizer per normal-level
     ///    window covers both the app-list layer and the guest-app
@@ -1127,6 +1151,8 @@ import UIKit
     ///    is ignored entirely (same check as the judging path).
     ///    Pure arithmetic, so it runs first (v13 smoothness) and
     ///    short-circuits most touches before any hierarchy walk.
+    ///    (v23: the Dock edge uses the midline rule here instead
+    ///    of this band; the switch edge uses this band.)
     /// 3. UIControl protection: a touch on a button/control in the
     ///    middle of the screen (44 pt from either edge) belongs to
     ///    the control, not to the edge gesture; only touches on
@@ -1155,12 +1181,10 @@ import UIKit
         // apps, but this recognizer does receive those touches
         // (v17 log: 232 REJECT dock-edge), so it drives the Dock
         // directly. The switch edge is left when left-handed, right
-        // when right-handed; the Dock edge is the other one. A
-        // Dock-edge touch skips the vertical band below: Zoe swipes
-        // the Dock edge at mid-screen height (y 350-530) while her
-        // trigger-zone setting is "lower" (y 596-767) — the band
-        // would block it. The control/slider checks below still
-        // apply.
+        // when right-handed; the Dock edge is the other one. v23:
+        // a Dock-edge touch fires only below the screen midline
+        // (lower half), to stop accidental triggers. The
+        // control/slider checks below still apply.
         let dockEdgeIsLeft = !leftHanded
         let onDockEdge = dockEdgeIsLeft
             ? location.x <= Self.edgeZone
@@ -1170,8 +1194,16 @@ import UIKit
         // so it runs first — most touches are rejected here before
         // any hierarchy walk. (A drag-to-edge gesture also starts
         // inside the band, so moving the check up is safe.)
-        // v18: Dock-edge touches skip the band (see above).
-        if !onDockEdge, !isInsideVerticalBand(y: location.y, height: window.bounds.height) {
+        // v23: Dock-edge touches fire only below the screen midline
+        // (lower half); the switch edge keeps the band check.
+        if onDockEdge {
+            if !isBelowMidline(y: location.y, height: window.bounds.height) {
+                if inEdgeZone {
+                    log("shouldReceive REJECT dock-above-midline at=\(pointString(location)) view=\(viewName)")
+                }
+                return false
+            }
+        } else if !isInsideVerticalBand(y: location.y, height: window.bounds.height) {
             if inEdgeZone {
                 log("shouldReceive REJECT outside-band at=\(pointString(location)) zone=\(verticalZone) view=\(viewName)")
             }

@@ -250,8 +250,15 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                                 Button("lc.appList.installFromUrl".loc, systemImage: "link.badge.plus", action: {
                                     Task{ await startInstallFromUrl() }
                                 })
+                                // v23: the browser (internal WebView)
+                                // moved here from the top bar, so the
+                                // two capsules stay balanced.
+                                Button("lc.appList.openLink".loc, systemImage: "link", action: {
+                                    Task { await onOpenWebViewTapped() }
+                                })
                             } label: {
                                 Label("lc.common.add".loc, systemImage: "plus")
+                                    .frame(width: 44)
                             }
                             
                         } else {
@@ -263,6 +270,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                     // Signing app (SideKite by default, SideStore if chosen in
                     // Settings). Always shown; if the app is not installed a
                     // localised hint is shown instead of failing silently.
+                    // v23: fixed 44 pt width, same as the other three top
+                    // buttons, so the two capsules are symmetric.
                     Button {
                         openSigningApp()
                     } label: {
@@ -273,13 +282,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                             Label("lc.settings.signingAppSideKite".loc, systemImage: "signature")
                         }
                     }
+                    .frame(width: 44)
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("lc.appList.openLink".loc, systemImage: "link", action: {
-                        Task { await onOpenWebViewTapped() }
-                    })
-                }
-                
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Picker("lc.appList.sortBy".loc, selection: $sharedAppSortManager.appSortType) {
@@ -304,6 +308,19 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                         }
                     } label: {
                         Label("lc.appList.sortBy".loc, systemImage: "line.3.horizontal.decrease.circle")
+                            .frame(width: 44)
+                    }
+                }
+
+                // v23: Settings moved here from the removed bottom tab
+                // bar. Declared after the sort menu so it sits at the
+                // far right of the right capsule.
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        sharedModel.selectedTab = .settings
+                    } label: {
+                        Label("lc.tabView.settings".loc, systemImage: "gearshape.fill")
+                            .frame(width: 44)
                     }
                 }
             }

@@ -19,10 +19,28 @@ static NSString *const LGNative = @"LCGridLayout.nativeList";
 static NSString *const LGCompactTop = @"LCGridLayout.compactTop";
 static NSString *const LGOrder = @"LCGridLayout.order";
 static CFTimeInterval LGStartTime;
+// v23: last host sort type seen (for the sort-change observer in
+// LGInitialize — refresh only when the value really changed).
+static NSString *LGLastSortType;
 
 static id LGGet(id object, NSString *selector) {
     SEL sel = NSSelectorFromString(selector);
     return [object respondsToSelector:sel] ? ((id (*)(id, SEL))objc_msgSend)(object, sel) : nil;
+}
+
+// v23: the host's sort setting (LCAppSortManager's @AppStorage
+// "LCAppSortType", App Group suite). Values: default /
+// alphabetical / reverse_alphabetical / last_launched /
+// installationDate / custom. Falls back to "default" when unset
+// or unreadable — the grid never breaks on a missing value.
+static NSString *LGHostSortType(void) {
+    NSString *groupID = LGGet(NSClassFromString(@"LCSharedUtils"), @"appGroupID");
+    if (![groupID isKindOfClass:NSString.class] || groupID.length == 0) {
+        groupID = @"group.com.SideStore.SideStore";
+    }
+    NSUserDefaults *shared = [[NSUserDefaults alloc] initWithSuiteName:groupID];
+    NSString *sort = [shared stringForKey:@"LCAppSortType"];
+    return (sort.length > 0) ? sort : @"default";
 }
 static NSString *LGLogPath(void) {
     NSURL *library = [NSFileManager.defaultManager URLsForDirectory:NSLibraryDirectory inDomains:NSUserDomainMask].firstObject;
@@ -124,6 +142,11 @@ static NSUserDefaults *LGAppGroupDefaults(void) {
 @property(nonatomic) BOOL locked;
 @property(nonatomic) BOOL shared;
 @property(nonatomic) BOOL hidden;
+// v23: dates for the host sort modes (read from LCAppInfo.plist's
+// meta dict; nil when the app was never launched / the key is
+// absent, same as the host's LCAppInfo).
+@property(nonatomic, strong) NSDate *lastLaunched;
+@property(nonatomic, strong) NSDate *installationDate;
 @end
 @implementation LGEntry
 @end
@@ -168,6 +191,14 @@ static NSArray<LGEntry *> *LGReadApps(BOOL includeHidden) {
             entry.shared = shared;
             entry.hidden = (state == LGEntryStateHidden);
             entry.locked = [meta[@"isLocked"] boolValue];
+            // v23: dates for the host sort modes (lastLaunched /
+            // installationDate live in LCAppInfo.plist's meta dict,
+            // same keys LCAppInfo.m reads; guard the class so a
+            // stale non-date value can never crash the comparator).
+            id lastLaunched = meta[@"lastLaunched"];
+            if ([lastLaunched isKindOfClass:NSDate.class]) entry.lastLaunched = lastLaunched;
+            id installationDate = meta[@"installationDate"];
+            if ([installationDate isKindOfClass:NSDate.class]) entry.installationDate = installationDate;
             entry.name = info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"] ?: entry.folder.stringByDeletingPathExtension;
             if (![entry.name isKindOfClass:NSString.class]) entry.name = entry.folder;
             [result addObject:entry];
@@ -185,8 +216,38 @@ static NSArray<LGEntry *> *LGReadApps(BOOL includeHidden) {
     for (NSString *folder in savedOrder) {
         if ([folder isKindOfClass:NSString.class]) rank[folder] = @(rank.count);
     }
+    // v23: follow the host's sort setting (LCAppSortType) — the
+    // sort menu used to do nothing in the grid because this
+    // comparator only knew the drag order + alphabetical. Rules
+    // mirror LCAppSortManager.getSortedApps exactly (hidden apps
+    // last; date modes newest first, dateless last; default and
+    // custom keep the grid's own drag order, then alphabetical).
+    // One deliberate difference: dateless apps fall back to
+    // alphabetical here (the host keeps disk order, which is
+    // arbitrary for the grid's own enumeration).
+    NSString *sortType = LGHostSortType();
     [result sortUsingComparator:^NSComparisonResult(LGEntry *a, LGEntry *b) {
         if (a.hidden != b.hidden) return a.hidden ? NSOrderedDescending : NSOrderedAscending;
+        if ([sortType isEqualToString:@"alphabetical"]) {
+            return [a.name localizedStandardCompare:b.name];
+        }
+        if ([sortType isEqualToString:@"reverse_alphabetical"]) {
+            return [b.name localizedStandardCompare:a.name];
+        }
+        if ([sortType isEqualToString:@"last_launched"]) {
+            if (a.lastLaunched && b.lastLaunched) return [b.lastLaunched compare:a.lastLaunched];
+            if (a.lastLaunched) return NSOrderedAscending;
+            if (b.lastLaunched) return NSOrderedDescending;
+            return [a.name localizedStandardCompare:b.name];
+        }
+        if ([sortType isEqualToString:@"installationDate"]) {
+            if (a.installationDate && b.installationDate) return [b.installationDate compare:a.installationDate];
+            if (a.installationDate) return NSOrderedAscending;
+            if (b.installationDate) return NSOrderedDescending;
+            return [a.name localizedStandardCompare:b.name];
+        }
+        // default / custom: saved drag order (LCGridLayout.order),
+        // then alphabetical — unchanged from before.
         NSNumber *rankA = rank[a.folder], *rankB = rank[b.folder];
         if (rankA && rankB) return rankA.integerValue < rankB.integerValue ? NSOrderedAscending : NSOrderedDescending;
         if (rankA) return NSOrderedAscending;
@@ -1165,6 +1226,20 @@ __attribute__((constructor)) static void LGInitialize(void) {
             [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
                 LGTick();
                 // Pick up apps installed/removed while the host was in background.
+                for (LGGridController *grid in LGOverlays) [grid refresh];
+            }];
+            // v23: re-sort when the host's sort setting changes
+            // (the sort menu writes LCAppSortType to the App Group
+            // suite in-process, so NSUserDefaultsDidChangeNotification
+            // fires here). The notification fires for every
+            // defaults write, so refresh only when the sort value
+            // actually changed.
+            LGLastSortType = LGHostSortType();
+            [NSNotificationCenter.defaultCenter addObserverForName:NSUserDefaultsDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+                NSString *now = LGHostSortType();
+                if ([now isEqualToString:LGLastSortType]) return;
+                LGLastSortType = now;
+                LGLog([NSString stringWithFormat:@"Host sort changed to %@; refreshing grids", now]);
                 for (LGGridController *grid in LGOverlays) [grid refresh];
             }];
         });

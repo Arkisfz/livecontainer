@@ -256,10 +256,13 @@ static LCEdgeGuestAction LCEdgeEvaluateGesture(CGPoint start, CGFloat dx, CGFloa
         }
     }
     // MARK: Dock edge — toggle the Dock (v18)
-    // No vertical band, no sensitivity, no velocity — the original
-    // Dock only asked how far the swipe travelled: 30 pt,
-    // horizontal-dominant (so a vertical scroll starting at the
-    // edge cannot pop the Dock out). Either direction toggles.
+    // No sensitivity, no velocity — the original Dock only asked
+    // how far the swipe travelled: 30 pt, horizontal-dominant (so
+    // a vertical scroll starting at the edge cannot pop the Dock
+    // out). Either direction toggles. v23: the vertical rule is
+    // enforced at touch-began (start below the screen midline —
+    // lower half only), not here, so this branch stays a pure
+    // distance check.
     {
         BOOL dockEdgeIsLeft = !leftHanded;
         BOOL fromDockEdge = dockEdgeIsLeft ? (start.x <= LCEdgeZone) : (start.x >= width - LCEdgeZone);
@@ -372,7 +375,15 @@ static void LCEdgeFunnelTouchBegan(UITouch *touch, UIEvent *event) {
     BOOL leftHanded = LCEdgeLeftHanded();
     BOOL dockEdgeIsLeft = !leftHanded;
     BOOL onDockEdge = dockEdgeIsLeft ? (location.x <= LCEdgeZone) : (location.x >= width - LCEdgeZone);
-    if (!onDockEdge && !LCEdgeInsideVerticalBand(location.y, height, LCEdgeVerticalZone())) {
+    // v23: the Dock edge only fires in the lower half of the screen
+    // (start below the screen midline), to stop accidental triggers.
+    // The switch edge keeps the existing vertical-band rule.
+    if (onDockEdge) {
+        if (location.y <= height * 0.5) {
+            LCEdgeGuestLog(@"guest REJECT dock-above-midline");
+            return;
+        }
+    } else if (!LCEdgeInsideVerticalBand(location.y, height, LCEdgeVerticalZone())) {
         LCEdgeGuestLog(@"guest REJECT outside-band");
         return;
     }

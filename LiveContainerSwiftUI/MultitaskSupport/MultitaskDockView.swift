@@ -244,6 +244,11 @@ class AppInfoProvider {
         // MARK: - Margins & Padding
         static let adaptiveWidthVerticalMargin: CGFloat = 20.0
         static let dockVerticalMargin: CGFloat = 30.0
+        /// Gap in points between the screen midline and the top of
+        /// the expanded Dock (v23: the Dock's top is pinned just
+        /// below the midline, not at the old bottom-anchored
+        /// position).
+        static let dockTopGapBelowMidline: CGFloat = 10.0
         static let dockContentSpacing: CGFloat = 8.0
         static let dockVerticalPadding: CGFloat = 30.0
         // Extra padding is derived from dockVerticalPadding to match the SwiftUI layout exactly
@@ -266,7 +271,8 @@ class AppInfoProvider {
         }
         // v18: the original Dock's edge-swipe decision (a swipe on
         // the Dock edge fires once its horizontal travel passes
-        // 30 pt — no vertical band, no velocity, no sensitivity)
+        // 30 pt — no velocity, no sensitivity; v23: lower half
+        // only, start below the screen midline)
         // now lives in LCEdgeGestureManager.dockToggleDistance:
         // the Dock's own edge recognizer is gone, the UIPan drives
         // the Dock directly.
@@ -301,13 +307,19 @@ class AppInfoProvider {
         
         // v16: expanded Dock uses the 任务栏宽度 (LCTaskbarWidth,
         // default 80); the collapsed strip keeps the 快捷栏宽度
-        // (LCDockWidth / originalDockWidth). The adaptive shrink
-        // below still applies to whichever width is in play.
+        // (LCDockWidth / originalDockWidth). v23: the adaptive
+        // shrink below applies only while collapsed — while
+        // expanded the icon list scrolls instead (item 7).
         let userWidth = isCollapsed ? originalDockWidth : taskbarWidthSetting
         let iconSize = calculateIconSize(for: userWidth)
         let requiredHeight = expandedDockHeight(for: userWidth, iconSize: iconSize)
         
-        if requiredHeight > maxSafeHeight && !apps.isEmpty {
+        // v23: the adaptive shrink below applies ONLY while
+        // collapsed (its frame renders nothing, so the shrink is
+        // invisible there anyway). While expanded the icon list
+        // scrolls (item 7) instead of shrinking — the icons keep
+        // their normal size and overflow is scrolled through.
+        if isCollapsed, requiredHeight > maxSafeHeight && !apps.isEmpty {
             let buttonSize = calculateButtonSize(for: userWidth)
             let baseHeight = expandedDockBaseHeight(for: userWidth, buttonSize: buttonSize)
             let availableForIcons = maxSafeHeight - baseHeight
@@ -543,13 +555,31 @@ class AppInfoProvider {
 
     // MARK: - Frame Calculation Helpers
 
+    /// v23: the expanded Dock's top is pinned just below the screen
+    /// midline and its bottom may reach the safe-area bottom, so the
+    /// tallest the Dock frame can ever be is this pinned span. On
+    /// iPhone 14 Pro (852 pt tall, safe-area bottom 818) that is
+    /// 818 − 436 = 382 pt — shorter than the old 85%-of-safe-area
+    /// cap (611 pt), which no longer binds.
+    private var expandedDockMaxHeight: CGFloat {
+        let screenHeight = keyWindow!.bounds.height
+        let pinnedTop = screenHeight * 0.5 + Constants.dockTopGapBelowMidline
+        let safeBottom = screenHeight - safeAreaInsets.bottom
+        return max(0, safeBottom - pinnedTop)
+    }
+
     private func calculateTargetDockHeight(forWidth width: CGFloat) -> CGFloat {
         if isCollapsed {
             let collapsedHeight = collapsedDockHeight(for: width)
             return max(Constants.minCollapsedHeight, collapsedHeight)
         } else {
             let currentIconSize = calculateIconSize(for: width)
-            return expandedDockHeight(for: width, iconSize: currentIconSize)
+            let requiredHeight = expandedDockHeight(for: width, iconSize: currentIconSize)
+            // v23: with the top pinned below the midline and the
+            // icon list scrolling (item 7), the frame never grows
+            // past the pinned span — the ScrollView absorbs the
+            // overflow instead of the icons shrinking.
+            return min(requiredHeight, expandedDockMaxHeight)
         }
     }
 
@@ -590,6 +620,16 @@ class AppInfoProvider {
     }
 
     private func calculateTargetY(for currentFrame: CGRect, dockHeight: CGFloat, screenHeight: CGFloat) -> CGFloat {
+        // v23: the expanded Dock's top is pinned just below the
+        // screen midline (midline + a small gap), so it never
+        // collides with the top of the screen and stays fully
+        // inside it; the horizontal position is unchanged and the
+        // bottom may reach the safe-area bottom. The collapsed
+        // Dock keeps the old rule (its frame renders nothing, so
+        // the Y is invisible).
+        if !isCollapsed {
+            return screenHeight * 0.5 + Constants.dockTopGapBelowMidline
+        }
         // v16: the Dock is FIXED — it no longer follows a dragged Y
         // (currentFrame is ignored). It sits in the lower half of
         // the screen, its bottom 120 pt above the screen bottom, so
@@ -956,14 +996,6 @@ class AppInfoProvider {
         defaults.set(stampsLeft, forKey: "LCMinimizedAtTimestamps")
     }
     
-    @objc public func toggleDockCollapse() {
-        DispatchQueue.main.async {
-            self.isCollapsed.toggle()
-            self.updateDockFrame()
-            self.notifyDockCollapseChanged()
-        }
-    }
-    
     @objc public func notifyDockCollapseChanged() {
         self.updateDockFrame()
         refreshWindowTitleBars()
@@ -1000,8 +1032,9 @@ class AppInfoProvider {
     /// a window forward). The Dock's hosting view is only as big
     /// as the Dock itself, so bringing it to front never blocks
     /// touches outside the strip, and it never covers system UI
-    /// (its frame is bounded to the lower half, 120 pt above the
-    /// screen bottom).
+    /// (its frame is bounded to the lower half — v23: top pinned
+    /// just below the screen midline, bottom at the safe-area
+    /// bottom).
     @objc public func bringDockToFront() {
         // v17: keep the tap-to-collapse overlay in step with the
         // Dock's topmost state.
@@ -1130,8 +1163,8 @@ class AppInfoProvider {
             // maximised window switches to window fullscreen
             // (title bar shown) while the Dock is out. The
             // edge-swipe path never did this (only the hide-Dock
-            // switch and the dead toggleDockCollapse did), so the
-            // window stayed screen fullscreen with the Dock out.
+            // switch did), so the window stayed screen fullscreen
+            // with the Dock out.
             self.refreshWindowTitleBars()
         }
     }
@@ -1159,8 +1192,8 @@ class AppInfoProvider {
     // UIPan in LCEdgeGestureManager drives the Dock directly
     // (evaluateGesture's Dock branch -> toggleDock ->
     // showDockFromHidden / hideDockToSide). The Dock's decision
-    // (30 pt, no band, no velocity, no sensitivity) is copied
-    // there as LCEdgeGestureManager.dockToggleDistance.
+    // (30 pt, lower half only, no velocity, no sensitivity) is
+    // copied there as LCEdgeGestureManager.dockToggleDistance.
 
     // MARK: - Multitask Mode Check
     private func isDockEnabled() -> Bool {
@@ -1178,6 +1211,21 @@ public struct MultitaskDockSwiftView: View {
         let basePadding: CGFloat = 4
         let extraPadding = (dockManager.dockWidth - MultitaskDockManager.Constants.defaultDockWidth) * 0.2
         return max(basePadding, basePadding + extraPadding)
+    }
+
+    /// v23: the icon list's height inside the Dock frame — its
+    /// content height (icons + gaps), capped at the space left in
+    /// the frame after the fixed chrome (padding + MinimizeAll +
+    /// Close All + VStack spacing), so a short list stays compact
+    /// and a long list scrolls. The Close All pill is ~30 pt tall
+    /// (13 pt text + 12 pt vertical padding).
+    private func iconListHeight(in frameHeight: CGFloat) -> CGFloat {
+        let count = dockManager.apps.count
+        guard count > 0 else { return 0 }
+        let contentHeight = CGFloat(count) * dockManager.adaptiveIconSize
+            + CGFloat(count - 1) * 8
+        let chromeHeight = dynamicPadding * 2 + dockManager.adaptiveIconSize + 30 + 16
+        return min(contentHeight, max(0, frameHeight - chromeHeight))
     }
     
     public var body: some View {
@@ -1204,37 +1252,52 @@ public struct MultitaskDockSwiftView: View {
                         .onTapGesture {
                             dockManager.minimizeAllWindows()
                         }
-                        
-                        ForEach(dockManager.apps) { app in
-                            // v16: every running app gets a × that
-                            // closes just that window (closeWindow),
-                            // on top of the icon tap that switches
-                            // to it. The × is a sibling in a ZStack,
-                            // NOT nested inside AppIconView, so the
-                            // icon's press gesture and the × tap never
-                            // fight over the same touch.
-                            ZStack(alignment: .topTrailing) {
-                                AppIconView(app: app)
-                                Button(action: { dockManager.closeWindow(app: app) }) {
-                                    Image(systemName: "xmark")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .foregroundColor(.white)
-                                        .frame(width: 16, height: 16)
-                                        .background(Circle().fill(Color.red))
+
+                    // v23: the icon list scrolls vertically (no
+                    // scroll bar) when it does not fit. Minimize-all
+                    // stays fixed above and close-all stays fixed
+                    // below, outside the ScrollView. The icons keep
+                    // their normal size — overflow scrolls instead
+                    // of shrinking. The ScrollView's height is its
+                    // content height, capped at the space left in
+                    // the frame, so a short list stays compact (the
+                    // VStack is centred in the frame, as before)
+                    // and a long list scrolls.
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(spacing: 8) {
+                            ForEach(dockManager.apps) { app in
+                                // v16: every running app gets a × that
+                                // closes just that window (closeWindow),
+                                // on top of the icon tap that switches
+                                // to it. The × is a sibling in a ZStack,
+                                // NOT nested inside AppIconView, so the
+                                // icon's press gesture and the × tap never
+                                // fight over the same touch.
+                                ZStack(alignment: .topTrailing) {
+                                    AppIconView(app: app)
+                                    Button(action: { dockManager.closeWindow(app: app) }) {
+                                        Image(systemName: "xmark")
+                                            .font(.system(size: 10, weight: .bold))
+                                            .foregroundColor(.white)
+                                            .frame(width: 16, height: 16)
+                                            .background(Circle().fill(Color.red))
+                                    }
+                                    // v15 tap-target fix, kept: the visual
+                                    // red circle stays 16 pt, but the
+                                    // tappable area is 36×36 (contentShape),
+                                    // offset so the circle's centre stays
+                                    // on the icon's top-right corner.
+                                    .frame(width: 36, height: 36)
+                                    .contentShape(Rectangle())
+                                    .offset(x: 15, y: -15)
                                 }
-                                // v15 tap-target fix, kept: the visual
-                                // red circle stays 16 pt, but the
-                                // tappable area is 36×36 (contentShape),
-                                // offset so the circle's centre stays
-                                // on the icon's top-right corner.
-                                .frame(width: 36, height: 36)
-                                .contentShape(Rectangle())
-                                .offset(x: 15, y: -15)
                             }
                         }
+                    }
+                    .frame(height: iconListHeight(in: g.size.height))
 
-                        // v16: close every open window at once.
-                        Button(action: { dockManager.closeAllWindows() }) {
+                    // v16: close every open window at once.
+                    Button(action: { dockManager.closeAllWindows() }) {
                             Text("lc.taskbar.closeAll".loc)
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundColor(.white)
