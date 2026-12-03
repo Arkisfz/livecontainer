@@ -1105,6 +1105,14 @@ class AppInfoProvider {
             self.isDockHidden = false
             self.isCollapsed = false
             self.updateDockFrame()
+            // v20: the title bar follows the Dock — re-run the
+            // title-bar rule now that isTaskbarOut is true, so a
+            // maximised window switches to window fullscreen
+            // (title bar shown) while the Dock is out. The
+            // edge-swipe path never did this (only the hide-Dock
+            // switch and the dead toggleDockCollapse did), so the
+            // window stayed screen fullscreen with the Dock out.
+            self.refreshWindowTitleBars()
         }
     }
 
@@ -1118,6 +1126,11 @@ class AppInfoProvider {
         DispatchQueue.main.async {
             self.isCollapsed = true
             self.updateDockFrame()
+            // v20: same as showDockFromHidden — re-run the
+            // title-bar rule now that isTaskbarOut is false, so a
+            // maximised window returns to screen fullscreen
+            // (title bar hidden) when the Dock collapses.
+            self.refreshWindowTitleBars()
         }
     }
 
