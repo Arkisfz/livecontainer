@@ -17,14 +17,17 @@
 //  the SWITCH toggle: an edge-pan recognizer only fires for
 //  swipes starting exactly on the edge and cannot judge our
 //  44 pt zone, inward/outward direction and vertical band. A
-//  plain pan is unaffected by that. (v16: the DOCK gesture is
-//  the exception — it uses the ORIGINAL Dock's
+//  plain pan is unaffected by that. (v16 tried the exception:
+//  the DOCK gesture used the ORIGINAL Dock's
 //  UIScreenEdgePanGestureRecognizer, restored in
 //  MultitaskDockView.setupEdgeGestureRecognizers, because that
-//  system edge recognizer is exactly what makes an edge swipe
-//  fire inside a guest app: no vertical band, no content-view
-//  rejection, no sensitivity — just edge + 30 pt of horizontal
-//  travel. This manager never touches the Dock edge.)
+//  system edge recognizer was expected to fire inside a guest
+//  app. It did not — the v17 log proves it never fired inside
+//  fullscreen apps while this UIPan received those touches.
+//  v18: the Dock edge is driven by THIS plain pan too, with
+//  the original Dock's rules: no vertical band, no sensitivity,
+//  no velocity — just the Dock edge + 30 pt of horizontal
+//  travel.)
 //
 //  Rules (right-handed wording; every left/right direction mirrors
 //  when LCEdgeSwipeLeftHanded is on — the mirror of the enhanced
@@ -123,6 +126,12 @@ import UIKit
     /// End-classifier distances (points, before sensitivity scaling).
     private static let endSwitchInward: CGFloat = 44
     private static let endSwitchOutward: CGFloat = 8
+    /// Dock toggle distance (points): a Dock-edge swipe toggles the
+    /// Dock once it travels this far horizontally. 30 pt is the
+    /// ORIGINAL Dock's edgeSwipeThreshold (upstream
+    /// MultitaskDockView.Constants.edgeSwipeThreshold, copied in
+    /// v16). No sensitivity scaling, no velocity — the Dock only
+    /// asks how far the swipe travelled.
 
     // MARK: - State
 
@@ -407,6 +416,12 @@ import UIKit
     /// gone too — the Sources-panel gesture was removed in v14.
     private enum GestureAction {
         case toggleDesktop
+        /// Toggle the Dock (v18): expand if collapsed/hidden,
+        /// collapse if expanded. Driven by this UIPan — the Dock's
+        /// own UIScreenEdgePanGestureRecognizer never fired inside
+        /// fullscreen guest apps, but this recognizer does receive
+        /// those touches.
+        case toggleDock
     }
 
     @objc private func handlePan(_ recognizer: UIPanGestureRecognizer) {
@@ -470,8 +485,16 @@ import UIKit
         guard !liveFired else { return }
         // Must start inside the vertical trigger band, or the swipe
         // is ignored entirely (also checked in shouldReceive:;
-        // kept here as a safety net).
-        guard isInsideVerticalBand(y: start.y, height: height) else { return }
+        // kept here as a safety net). v18: a Dock-edge swipe skips
+        // the band — the Dock edge is a dedicated edge (see
+        // evaluateGesture), and Zoe swipes it at mid-screen height.
+        let dockEdgeIsLeft = !leftHanded
+        let onDockEdge = dockEdgeIsLeft
+            ? start.x <= Self.edgeZone
+            : start.x >= width - Self.edgeZone
+        if !onDockEdge {
+            guard isInsideVerticalBand(y: start.y, height: height) else { return }
+        }
         let dx = current.x - start.x
         let dy = current.y - start.y
         guard let action = evaluateGesture(start: start, end: current, dx: dx, dy: dy,
@@ -490,9 +513,17 @@ import UIKit
         guard isVirtualWindowMode else { return }
         // Already fired live: one swipe = one action.
         guard !liveFired else { return }
-        guard isInsideVerticalBand(y: start.y, height: height) else {
-            log("ended outside-band start=\(pointString(start)) zone=\(verticalZone)")
-            return
+        // v18: a Dock-edge swipe skips the vertical band (same rule
+        // as judgeLive).
+        let dockEdgeIsLeft = !leftHanded
+        let onDockEdge = dockEdgeIsLeft
+            ? start.x <= Self.edgeZone
+            : start.x >= width - Self.edgeZone
+        if !onDockEdge {
+            guard isInsideVerticalBand(y: start.y, height: height) else {
+                log("ended outside-band start=\(pointString(start)) zone=\(verticalZone)")
+                return
+            }
         }
         let dx = end.x - start.x
         let dy = end.y - start.y
@@ -571,9 +602,10 @@ import UIKit
     /// Funnel .began: only start tracking a touch that (a) starts in
     /// the 44 pt edge zone AND inside the vertical trigger band
     /// (cheap arithmetic — no hit test for the vast majority of
-    /// touches, which start mid-screen), and (b) lands on hosted
-    /// guest content. Anything else belongs to the window
-    /// recognizer (grid / Dock) and is ignored here.
+    /// touches, which start mid-screen) — v18: a Dock-edge touch
+    /// skips the band, same rule as the window recognizer — and
+    /// (b) lands on hosted guest content. Anything else belongs to
+    /// the window recognizer (grid / Dock) and is ignored here.
     private func funnelTouchBegan(_ touch: UITouch, event: UIEvent) {
         // Only follow one hosted touch at a time.
         guard funnelTouch == nil else { return }
@@ -582,7 +614,15 @@ import UIKit
         let width = window.bounds.width
         let height = window.bounds.height
         let inEdgeZone = location.x <= Self.edgeZone || location.x >= width - Self.edgeZone
-        guard inEdgeZone, isInsideVerticalBand(y: location.y, height: height) else { return }
+        // v18: a Dock-edge touch skips the vertical band — the
+        // funnel and the window recognizer share one judging path
+        // (judgeLive/judgeEnded), so they must agree on what starts
+        // a gesture.
+        let dockEdgeIsLeft = !leftHanded
+        let onDockEdge = dockEdgeIsLeft
+            ? location.x <= Self.edgeZone
+            : location.x >= width - Self.edgeZone
+        guard inEdgeZone, onDockEdge || isInsideVerticalBand(y: location.y, height: height) else { return }
         // The touch's own .view is not set yet at sendEvent time
         // (hit-testing happens inside UIWindow.sendEvent:, which runs
         // after this hook), so ask the window directly. hitTest is a
@@ -644,14 +684,15 @@ import UIKit
     /// no recognizer re-install (the recognizer is a
     /// direction-agnostic pan).
     ///
-    /// v16: this manager owns ONLY the Show-Desktop toggle (switch
-    /// edge). The Dock gesture lives in the Dock itself — the
-    /// original Dock's UIScreenEdgePanGestureRecognizer, restored
-    /// in MultitaskDockView.setupEdgeGestureRecognizers — so there
-    /// is no panel/taskbar branch here any more, and no vertical
-    /// band, threshold or sensitivity of this manager applies to
-    /// the Dock. The Dock edge is rejected in shouldReceive: so
-    /// this recognizer never tracks a Dock swipe.
+    /// v16: this manager owned ONLY the Show-Desktop toggle
+    /// (switch edge); the Dock gesture lived in the Dock itself
+    /// (the original Dock's UIScreenEdgePanGestureRecognizer,
+    /// restored in MultitaskDockView.setupEdgeGestureRecognizers).
+    /// That recognizer never fired inside fullscreen guest apps,
+    /// so v18 deleted it and this manager drives the Dock
+    /// directly (Dock branch below). The Dock rules are unchanged:
+    /// no vertical band, no sensitivity — just the Dock edge +
+    /// 30 pt of horizontal travel.
     ///
     /// v17: NO Dock guard. The Show-Desktop toggle is never
     /// blocked by the Dock being expanded — the Dock is often
@@ -659,6 +700,17 @@ import UIKit
     /// guard the user cannot see would trap them with no way out
     /// (v16 video 1: left edge swiped 144 pt, action nil, only
     /// force-quit worked).
+    ///
+    /// v18: the Dock toggle lives here again — but NOT as a
+    /// separate edge recognizer. The Dock's own
+    /// UIScreenEdgePanGestureRecognizer never fired inside
+    /// fullscreen guest apps, while this UIPan does receive those
+    /// touches, so this recognizer drives the Dock directly
+    /// (evaluateGesture's Dock branch, perform -> toggleDock).
+    /// Dock-edge swipes skip the vertical band (Zoe swipes the
+    /// Dock edge at mid-screen height) and use the original
+    /// Dock's 30 pt travel threshold, no sensitivity, no velocity.
+    /// The switch edge is untouched by this change.
     private func evaluateGesture(start: CGPoint, end: CGPoint, dx: CGFloat, dy: CGFloat,
                                  velocity: CGPoint, width: CGFloat, live: Bool) -> GestureAction? {
         let switchEdgeIsLeft = leftHanded
@@ -692,6 +744,34 @@ import UIKit
                 }
             }
         }
+        // MARK: Dock edge — toggle the Dock (v18)
+        // The Dock's own UIScreenEdgePanGestureRecognizer never
+        // fired inside fullscreen guest apps (v17), but this UIPan
+        // does receive those touches — so this recognizer drives
+        // the Dock directly. The Dock edge is the other edge
+        // (left-handed = right edge). No vertical band (the band
+        // is already skipped for Dock-edge touches in
+        // shouldReceive/judgeLive/judgeEnded), no sensitivity
+        // scaling, no velocity — the original Dock only asked how
+        // far the swipe travelled: 30 pt, horizontal-dominant (the
+        // dominance guard replaces the inward-only enforcement
+        // that UIScreenEdgePan had for free, so a vertical scroll
+        // starting at the edge cannot pop the Dock out). Either
+        // direction toggles — a toggle has no direction.
+        do {
+            let dockEdgeIsLeft = !leftHanded
+            let fromDockEdge = dockEdgeIsLeft
+                ? start.x <= Self.edgeZone
+                : start.x >= width - Self.edgeZone
+            if fromDockEdge {
+                let dockDominant = live
+                    ? abs(dx) >= 0.9 * abs(dy)
+                    : abs(dx) > 0.8 * abs(dy)
+                if dockDominant, abs(dx) > Self.dockToggleDistance {
+                    return .toggleDock
+                }
+            }
+        }
         return nil
     }
 
@@ -701,6 +781,8 @@ import UIKit
         switch action {
         case .toggleDesktop:
             toggleDesktop()
+        case .toggleDock:
+            toggleDock()
         }
     }
 
@@ -817,6 +899,49 @@ import UIKit
         }
     }
 
+    /// Toggle the Dock (v18): expand if collapsed/hidden, collapse
+    /// if expanded. Driven by this UIPan — the Dock's own edge
+    /// recognizer is gone. Uses the same 0.35 s lock as the desktop
+    /// toggle (shared lockedUntil), so one swipe can never fire
+    /// twice and a Dock toggle + desktop toggle cannot fire within
+    /// 0.35 s of each other. Haptics follow the original Dock:
+    /// medium on hide, light on show.
+    private func toggleDock() {
+        guard #available(iOS 16.0, *) else { return }
+        // One swipe = one toggle (0.35 s lock, shared with the
+        // desktop toggle).
+        guard Date() >= lockedUntil else {
+            log("dock-toggle NO-OP locked")
+            return
+        }
+        let dock = MultitaskDockManager.shared
+        // No apps, no Dock to toggle (same guard the Dock's own
+        // edge recognizer had).
+        guard !dock.apps.isEmpty else {
+            log("dock-toggle NO-OP no-apps")
+            return
+        }
+        // The 隐藏快捷栏 switch is authoritative (v18): when the
+        // user hid the Dock via the switch, an edge swipe must NOT
+        // bring it back. showDockFromHidden refuses too (defense in
+        // depth), but checking here keeps the haptic and the log
+        // honest.
+        guard !dock.isDockHiddenBySetting else {
+            log("dock-toggle NO-OP hidden-by-switch")
+            return
+        }
+        lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
+        if dock.isTaskbarOut {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            log("dock-toggle collapse")
+            dock.hideDockToSide()
+        } else {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            log("dock-toggle expand")
+            dock.showDockFromHidden()
+        }
+    }
+
     /// Minimizes one running window through its view delegate —
     /// the same path MultitaskDockManager.minimizeAllWindows uses
     /// (DecoratedAppSceneViewController.minimizeWindow).
@@ -875,10 +1000,11 @@ import UIKit
     /// Touch filtering, copied from the enhanced build's
     /// `gestureRecognizer:shouldReceive:` (rea report §2.2).
     /// Decides whether this recognizer should even track a touch:
-    /// 0. Dock edge (v16): a touch starting on the Dock edge is
-    ///    rejected — the Dock's own UIScreenEdgePanGestureRecognizer
-    ///    (MultitaskDockView) owns that edge, so this recognizer
-    ///    never tracks a Dock swipe. The switch edge is left when
+    /// 0. Dock edge (v18): a touch starting on the Dock edge is
+    ///    tracked by THIS recognizer — it drives the Dock directly
+    ///    now (the Dock's own edge recognizer never fired inside
+    ///    fullscreen guest apps). A Dock-edge touch skips the
+    ///    vertical band (check 2). The switch edge is left when
     ///    left-handed, right when right-handed.
     /// 1. The recognizer must sit on a UIWindow (ours always does;
     ///    the check is defensive). One recognizer per normal-level
@@ -911,29 +1037,29 @@ import UIKit
         // Only edge-zone touches are logged: a mid-screen tap being
         // rejected is normal and would flood the log.
         let inEdgeZone = location.x <= Self.edgeZone || location.x >= width - Self.edgeZone
-        // v16: the Dock edge belongs to the Dock's own
-        // UIScreenEdgePanGestureRecognizer (MultitaskDockView), not
-        // to this recognizer. The switch edge is left when
-        // left-handed, right when right-handed; the Dock edge is
-        // the other one. Rejecting here means this recognizer never
-        // tracks a Dock swipe, so it can neither block the Dock's
-        // edge pan nor double-fire the Dock toggle.
+        // v18: the Dock edge belongs to THIS recognizer now. The
+        // Dock's own UIScreenEdgePanGestureRecognizer
+        // (MultitaskDockView) never fired inside fullscreen guest
+        // apps, but this recognizer does receive those touches
+        // (v17 log: 232 REJECT dock-edge), so it drives the Dock
+        // directly. The switch edge is left when left-handed, right
+        // when right-handed; the Dock edge is the other one. A
+        // Dock-edge touch skips the vertical band below: Zoe swipes
+        // the Dock edge at mid-screen height (y 350-530) while her
+        // trigger-zone setting is "lower" (y 596-767) — the band
+        // would block it. The control/slider checks below still
+        // apply.
         let dockEdgeIsLeft = !leftHanded
         let onDockEdge = dockEdgeIsLeft
             ? location.x <= Self.edgeZone
             : location.x >= width - Self.edgeZone
-        if onDockEdge {
-            if inEdgeZone {
-                log("shouldReceive REJECT dock-edge at=\(pointString(location)) leftHanded=\(leftHanded)")
-            }
-            return false
-        }
         let viewName = touch.view.map { String(describing: type(of: $0)) } ?? "nil"
         // v13 smoothness: the vertical-band check is pure arithmetic,
         // so it runs first — most touches are rejected here before
         // any hierarchy walk. (A drag-to-edge gesture also starts
         // inside the band, so moving the check up is safe.)
-        if !isInsideVerticalBand(y: location.y, height: window.bounds.height) {
+        // v18: Dock-edge touches skip the band (see above).
+        if !onDockEdge, !isInsideVerticalBand(y: location.y, height: window.bounds.height) {
             if inEdgeZone {
                 log("shouldReceive REJECT outside-band at=\(pointString(location)) zone=\(verticalZone) view=\(viewName)")
             }

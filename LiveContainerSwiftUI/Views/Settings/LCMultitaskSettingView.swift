@@ -35,7 +35,6 @@ struct LCMultitaskSettingView: View {
     @AppStorage("LCDockWidth", store: LCUtils.appGroupUserDefault) var dockWidth: Double = 80
     // Taskbar width (v14, E): slim default 80 pt, adjustable 64-120 pt.
     @AppStorage("LCTaskbarWidth", store: LCUtils.appGroupUserDefault) var taskbarWidth: Double = 80
-    @AppStorage("LCHideCollapsedDock", store: LCUtils.appGroupUserDefault) var hideCollapsedDock: Bool = false
     @AppStorage("LCRedirectURLToHost", store: LCUtils.appGroupUserDefault) var redirectURLToHost = false
 
     // Minimised apps are not kept alive while this is on (v2).
@@ -182,7 +181,6 @@ struct LCMultitaskSettingView: View {
     private var dockSection: some View {
         if matchesAny(["lc.settings.dockWidth".loc,
                        "lc.settings.taskbarWidth".loc,
-                       "lc.settings.hideCollapsedDock".loc,
                        "lc.multitask.hideDock".loc]) {
             SettingsCard {
                 if matchesTitle("lc.settings.dockWidth".loc) {
@@ -219,11 +217,6 @@ struct LCMultitaskSettingView: View {
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
-                    SettingsRowDivider()
-                }
-                if matchesTitle("lc.settings.hideCollapsedDock".loc) {
-                    toggleRow("lc.settings.hideCollapsedDock".loc,
-                              icon: "eye.slash", color: .gray, isOn: $hideCollapsedDock)
                     SettingsRowDivider()
                 }
                 if matchesTitle("lc.multitask.hideDock".loc) {

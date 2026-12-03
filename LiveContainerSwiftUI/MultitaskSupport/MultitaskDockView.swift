@@ -150,14 +150,22 @@ class AppInfoProvider {
     // MARK: - Hide Dock setting (LCHideDock)
     /// The 隐藏快捷栏 setting (App Group suite, default ON like the
     /// settings page). When ON the dock starts slid to the side and is
-    /// re-hidden whenever the setting itself changes. The user can
-    /// still swipe it back in with the edge gesture, which only
-    /// changes the runtime state (isDockHidden), not the setting.
+    /// re-hidden whenever the setting itself changes. v18: the
+    /// setting is AUTHORITATIVE — while it is ON, an edge swipe
+    /// must NOT bring the Dock back (showDockFromHidden refuses,
+    /// and the gesture manager does not even try). The user turns
+    /// the switch OFF to get the Dock back.
     private var hideDockSetting: Bool {
         let defaults = LCUtils.appGroupUserDefault
         return defaults.object(forKey: "LCHideDock") == nil
             ? true : defaults.bool(forKey: "LCHideDock")
     }
+
+    /// v18: read-only view of hideDockSetting for the gesture
+    /// manager — it checks this before toggling the Dock, so a
+    /// swipe while the switch is ON plays no haptic and logs
+    /// "hidden-by-switch" instead of expanding.
+    @objc public var isDockHiddenBySetting: Bool { hideDockSetting }
 
     /// Last LCHideDock value this manager applied. Only a real change
     /// of the setting re-applies it, so a dock the user swiped back
@@ -182,19 +190,6 @@ class AppInfoProvider {
     /// mirror flip (and only a flip) re-layouts the Dock and re-arms
     /// its edge recognizer on the new side.
     private var lastAppliedLeftHanded: Bool?
-
-    /// v16: the master 内置手势 switch (UserDefaults.standard,
-    /// default ON). When OFF, ALL built-in edge gestures are
-    /// disabled and the edge belongs to the bead plugin — including
-    /// this Dock's edge recognizer, not just LCEdgeGestureManager's.
-    private var builtInGesturesEnabled: Bool {
-        UserDefaults.standard.object(forKey: "LCEdgeGesturesEnabled") == nil
-            ? true : UserDefaults.standard.bool(forKey: "LCEdgeGesturesEnabled")
-    }
-
-    /// Last LCEdgeGesturesEnabled value applied, so a master-switch
-    /// flip (and only a flip) re-arms the edge recognizer.
-    private var lastAppliedBuiltInGestures: Bool?
 
     /// v16: the 任务栏宽度 setting (App Group suite, default 80 pt).
     /// It governs the Dock's width when EXPANDED; the collapsed
@@ -250,11 +245,12 @@ class AppInfoProvider {
                 }
             }
         }
-        // v16 (restored from upstream): the original Dock's edge-swipe
-        // decision — a swipe on the Dock edge fires once its horizontal
-        // travel passes 30 pt. No vertical band, no velocity, no
-        // sensitivity: the original Dock's logic has none of those.
-        static let edgeSwipeThreshold: CGFloat = 30.0
+        // v18: the original Dock's edge-swipe decision (a swipe on
+        // the Dock edge fires once its horizontal travel passes
+        // 30 pt — no vertical band, no velocity, no sensitivity)
+        // now lives in LCEdgeGestureManager.dockToggleDistance:
+        // the Dock's own edge recognizer is gone, the UIPan drives
+        // the Dock directly.
         static let standardAnimationDuration: TimeInterval = 0.3
         static let longAnimationDuration: TimeInterval = 0.4
         static let shortAnimationDuration1: TimeInterval = 0.15
@@ -373,10 +369,8 @@ class AppInfoProvider {
         // userDefaultsDidChange only reacts to a real change of it.
         lastAppliedHideDock = hideDockSetting
         // v16: remember the mirror switch the same way, so a flip
-        // (and only a flip) re-layouts the Dock and re-arms its
-        // edge recognizer on the new side.
+        // (and only a flip) re-layouts the Dock on the new side.
         lastAppliedLeftHanded = dockOnRightSide
-        lastAppliedBuiltInGestures = builtInGesturesEnabled
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(userDefaultsDidChange),
@@ -397,21 +391,6 @@ class AppInfoProvider {
             self,
             selector: #selector(deviceOrientationDidChange),
             name: UIDevice.orientationDidChangeNotification,
-            object: nil
-        )
-        // v17: a newly appearing window (e.g. a guest app's own
-        // window) also needs a Dock edge recognizer — same
-        // re-install path as LCEdgeGestureManager.
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(windowDidBecomeKey(_:)),
-            name: UIWindow.didBecomeKeyNotification,
-            object: nil
-        )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(windowDidBecomeKey(_:)),
-            name: UIWindow.didBecomeVisibleNotification,
             object: nil
         )
         // Minimise auto-close: once a minute, close windows that
@@ -437,10 +416,6 @@ class AppInfoProvider {
         }
     }
 
-    @objc private func windowDidBecomeKey(_ note: Notification) {
-        setupEdgeGestureRecognizers()
-    }
-    
     @objc private func userDefaultsDidChange() {
         DispatchQueue.main.async {
             // v13 smoothness: App Group writes are frequent (5-6 keys
@@ -464,6 +439,16 @@ class AppInfoProvider {
             if self.lastAppliedHideDock != hideDock {
                 self.lastAppliedHideDock = hideDock
                 self.isDockHidden = hideDock
+                // v18: turning the switch OFF returns the Dock to
+                // its collapsed resting state (invisible, edge swipe
+                // pops it out) — NOT to whatever state it had when
+                // the switch was turned ON. Without this, a Dock
+                // that was expanded when the switch went ON stays
+                // expanded (and visible) when the switch goes OFF,
+                // so the switch feels like it did nothing.
+                if !hideDock {
+                    self.isCollapsed = true
+                }
                 // The title bar follows the Dock: a hidden Dock means
                 // maximised windows go screen fullscreen (no title
                 // bar), a shown Dock means window fullscreen.
@@ -475,23 +460,20 @@ class AppInfoProvider {
         }
     }
 
-    /// v16: the mirror switch (LCEdgeSwipeLeftHanded) flipped, or
-    /// the master 内置手势 switch (LCEdgeGesturesEnabled) flipped.
+    /// v16: the mirror switch (LCEdgeSwipeLeftHanded) flipped.
     /// The Dock's side follows a mirror flip immediately — no
-    /// relaunch: the edge recognizer is re-armed on the new side
-    /// and the Dock re-layouts to that edge. A master-switch flip
-    /// arms / disarms the edge recognizer. Only a real change of
-    /// either value continues; every other standard-defaults write
-    /// returns here.
+    /// relaunch: the Dock re-layouts to that edge. (v18: the
+    /// master 内置手势 switch no longer appears here — the Dock
+    /// has no edge recognizer of its own any more; the UIPan
+    /// that drives it is installed/uninstalled by
+    /// LCEdgeGestureManager.installIfNeeded.) Only a real change
+    /// of the mirror value continues; every other
+    /// standard-defaults write returns here.
     @objc private func standardDefaultsDidChange() {
         DispatchQueue.main.async {
             let onRight = self.dockOnRightSide
-            let gesturesOn = self.builtInGesturesEnabled
-            guard onRight != self.lastAppliedLeftHanded
-                || gesturesOn != self.lastAppliedBuiltInGestures else { return }
+            guard onRight != self.lastAppliedLeftHanded else { return }
             self.lastAppliedLeftHanded = onRight
-            self.lastAppliedBuiltInGestures = gesturesOn
-            self.setupEdgeGestureRecognizers()
             if self.isVisible {
                 self.updateDockFrame()
             }
@@ -567,10 +549,10 @@ class AppInfoProvider {
                 // width), not a 50-60 pt peek. The old dockHiddenOffset
                 // (LCDockWidth*2/3, or 50) left a 30-40 pt strip
                 // visible, so the 隐藏快捷栏 switch looked fake.
-                // v16: the Dock comes back from here either by
-                // turning the 隐藏快捷栏 switch off
-                // (userDefaultsDidChange) or by the right-edge swipe
-                // (handleEdgeSwipe -> showDockFromHidden).
+                // v18: the Dock comes back from here ONLY by turning
+                // the 隐藏快捷栏 switch OFF (userDefaultsDidChange)
+                // — an edge swipe must NOT recall it while the
+                // switch is ON (showDockFromHidden refuses).
                 ans += dockWidth
             }
         } else {
@@ -645,8 +627,9 @@ class AppInfoProvider {
             self.isVisible = true
             // 隐藏快捷栏 (LCHideDock): when the setting is on, the
             // dock starts slid to the side instead of fully visible.
-            // It comes back by turning the switch OFF — or by the
-            // right-edge swipe (v16: handleEdgeSwipe recalls it).
+            // It comes back ONLY by turning the switch OFF (v18:
+            // an edge swipe must not recall it while the switch
+            // is ON).
             self.isDockHidden = self.hideDockSetting
             self.lastAppliedHideDock = self.hideDockSetting
             
@@ -665,9 +648,7 @@ class AppInfoProvider {
                 )
             }
             
-            self.updateDockFrame(animated: false) 
-            
-            self.setupEdgeGestureRecognizers()
+            self.updateDockFrame(animated: false)
             
             hostingController.view.alpha = 0
             let initialScale = Constants.initialScale
@@ -833,10 +814,6 @@ class AppInfoProvider {
         // v16 always-on-top: a window coming forward must not
         // cover the Dock — re-assert the Dock above it.
         bringDockToFront()
-        // v17: a window coming forward may be a new window layer
-        // (fullscreen guest app) — make sure it carries a Dock
-        // edge recognizer too.
-        setupEdgeGestureRecognizers()
     }
     
     // Recursively find multitask view
@@ -1098,12 +1075,17 @@ class AppInfoProvider {
     /// isCollapsed, because the Dock's resting state is the
     /// collapsed strip and a swipe that recalls it should land on
     /// the usable full bar, not the strip.
+    /// v18: the 隐藏快捷栏 switch is AUTHORITATIVE — when it is ON,
+    /// this refuses, so an edge swipe can never bring the Dock
+    /// back while the user hid it via the switch. (The gesture
+    /// manager checks the same setting first; this is the choke
+    /// point for any other caller.)
     @objc public func showDockFromHidden() {
+        guard !hideDockSetting else { return }
         DispatchQueue.main.async {
             self.isDockHidden = false
             self.isCollapsed = false
             self.updateDockFrame()
-            self.setupEdgeGestureRecognizers()
         }
     }
 
@@ -1117,166 +1099,17 @@ class AppInfoProvider {
         DispatchQueue.main.async {
             self.isCollapsed = true
             self.updateDockFrame()
-            self.setupEdgeGestureRecognizers()
         }
     }
 
-    // Edge-gesture recognizers this manager created itself. Only
-    // recognizers in this dictionary are ever removed — never
-    // recognizers owned by anyone else. (The ORIGINAL swept the
-    // key window and deleted every UITap / UIScreenEdgePan
-    // recognizer it found; v14 narrowed that to our own
-    // dictionary, and v16 keeps the narrow version — the sweep
-    // would also delete the guest apps' own edge recognizers.)
-    // Keyed by window (v17, copied from LCEdgeGestureManager):
-    // a recognizer only sees touches in its own window.
-    private var ownEdgeRecognizers: [UIWindow: UIScreenEdgePanGestureRecognizer] = [:]
+    // v18: the Dock's own UIScreenEdgePanGestureRecognizer is GONE.
+    // It never fired inside fullscreen guest apps (v17 log), so the
+    // UIPan in LCEdgeGestureManager drives the Dock directly
+    // (evaluateGesture's Dock branch -> toggleDock ->
+    // showDockFromHidden / hideDockToSide). The Dock's decision
+    // (30 pt, no band, no velocity, no sensitivity) is copied
+    // there as LCEdgeGestureManager.dockToggleDistance.
 
-    /// True once the current edge swipe has toggled the Dock, so
-    /// one swipe toggles exactly once even though handleEdgeSwipe
-    /// fires on every .changed event while the finger keeps moving.
-    /// Reset when the gesture ends / cancels / fails. (The original
-    /// did not need this latch: its `guard isDockHidden` stopped
-    /// re-firing once the Dock was shown. The v16 toggle needs an
-    /// explicit latch because both directions are live.)
-    private var edgeSwipeFired = false
-
-    // v17 (multi-window, copied from LCEdgeGestureManager
-    // installIfNeeded, v12): the Dock's own edge-swipe recognizer
-    // goes on EVERY normal-level window, not just the key window
-    // — ONE UIScreenEdgePanGestureRecognizer per window, on the
-    // edge the mirror switch picks (left-handed = right edge,
-    // right-handed = left edge). The other edge belongs to the
-    // Show-Desktop toggle in LCEdgeGestureManager, so it is never
-    // armed here. A recognizer only sees touches in its own
-    // window, and a fullscreen guest app's touches live in the
-    // guest window layer, not windows.first — arming only the
-    // first window is why the Dock never popped out in fullscreen
-    // (v16 video 1). Idempotent: safe to call repeatedly; windows
-    // that left every scene are pruned, missing windows get a
-    // recognizer. Re-armed whenever a window appears or becomes
-    // key (windowDidBecomeKey), when a window comes forward
-    // (bringViewToFront), and on every Dock show / hide / expand
-    // / collapse / settings change (the existing call sites).
-    //
-    // Arming differs from the original on purpose: the original
-    // armed only while isDockHidden (the Dock was either visible
-    // or off-screen). In v16 the Dock rests COLLAPSED (invisible
-    // since v17), so the recognizer is armed whenever the Dock is
-    // enabled — collapsed, expanded and hidden alike — so one
-    // swipe toggles it either way. The recognizer type, the
-    // 30 pt threshold and the decision in handleEdgeSwipe are
-    // copied exactly from upstream.
-    private func setupEdgeGestureRecognizers() {
-        guard Thread.isMainThread else {
-            DispatchQueue.main.async { [weak self] in self?.setupEdgeGestureRecognizers() }
-            return
-        }
-        // Effective-page rule (copied from upstream isDockEnabled):
-        // only in virtual-window multitask mode does the Dock exist.
-        // In any other mode there is nothing to toggle — and any
-        // recognizers left from an earlier mode are removed.
-        // Master switch (v13): when the user turns the built-in
-        // gestures OFF, the edge belongs to the bead plugin — no
-        // Dock edge recognizer either.
-        guard isDockEnabled(), builtInGesturesEnabled else {
-            for (window, recognizer) in ownEdgeRecognizers {
-                window.removeGestureRecognizer(recognizer)
-            }
-            ownEdgeRecognizers.removeAll()
-            edgeSwipeFired = false
-            return
-        }
-        let wantEdges: UIRectEdge = dockOnRightSide ? .right : .left
-        // Side flipped since arming (mirror switch): the old
-        // recognizers watch the wrong edge. Drop them all and
-        // re-arm — a side flip ends any in-flight swipe, so the
-        // once-per-swipe latch is reset here too.
-        if let existing = ownEdgeRecognizers.values.first, existing.edges != wantEdges {
-            for (window, recognizer) in ownEdgeRecognizers {
-                window.removeGestureRecognizer(recognizer)
-            }
-            ownEdgeRecognizers.removeAll()
-            edgeSwipeFired = false
-        }
-        let windows = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap { $0.windows }
-            .filter { $0.windowLevel == .normal }
-        // Prune recognizers for windows that are gone (collect the
-        // keys first: removing from a dictionary while iterating it
-        // is a runtime trap). A pruned recognizer's swipe is over,
-        // so the latch is reset — a no-op re-install must never
-        // reset it mid-swipe.
-        var pruned = false
-        for window in ownEdgeRecognizers.keys.filter({ !windows.contains($0) }) {
-            if let recognizer = ownEdgeRecognizers.removeValue(forKey: window) {
-                window.removeGestureRecognizer(recognizer)
-            }
-            pruned = true
-        }
-        if pruned {
-            edgeSwipeFired = false
-        }
-        for window in windows where ownEdgeRecognizers[window] == nil {
-            let edgeGesture = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handleEdgeSwipe(_:)))
-            edgeGesture.edges = wantEdges
-            window.addGestureRecognizer(edgeGesture)
-            ownEdgeRecognizers[window] = edgeGesture
-        }
-    }
-
-    /// v16 (restored from upstream — handleEdgeSwipe): the ORIGINAL
-    /// Dock's decision, copied as-is. The recognizer only fires for
-    /// a swipe starting on its edge (the system enforces the ~20 pt
-    /// edge zone); fire on .began / .changed once the horizontal
-    /// travel passes 30 pt (edgeSwipeThreshold). No vertical band —
-    /// there is none in the original, and none is added here — no
-    /// velocity, no direction check (abs: an edge pan is inward by
-    /// construction), no sensitivity, no content-view rejection.
-    ///
-    /// This is the logic that works inside a guest app, and why
-    /// the v15 approach could not: a UIScreenEdgePanGestureRecognizer
-    /// on the key window receives edge touches even when the touch
-    /// starts on hosted guest content, where our UIPan +
-    /// shouldReceive + vertical band rejected them (v15 log: 30
-    /// shouldReceive REJECTs at y 348-475, view
-    /// _UIHostingView<AnyView>). Zoe's "it's a logic problem, not
-    /// where I swipe" is exactly this: the original Dock never
-    /// asked where on the edge the swipe started, only how far it
-    /// travelled.
-    @objc private func handleEdgeSwipe(_ gesture: UIScreenEdgePanGestureRecognizer) {
-        switch gesture.state {
-        case .ended, .cancelled, .failed:
-            edgeSwipeFired = false
-            return
-        case .began, .changed:
-            break
-        default:
-            return
-        }
-        // One swipe = one toggle.
-        guard !edgeSwipeFired else { return }
-        // No apps, no Dock to toggle.
-        guard !apps.isEmpty else { return }
-        let translation = gesture.translation(in: gesture.view)
-        let swipeDistance = abs(translation.x)
-        guard swipeDistance > Constants.edgeSwipeThreshold else { return }
-        edgeSwipeFired = true
-        if isTaskbarOut {
-            // Expanded -> collapse (close). Medium haptic, copied
-            // from the original handleSwipeToHideOrShowGesture's
-            // hide branch.
-            hideDockToSide()
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        } else {
-            // Collapsed / hidden -> expand (pop-out). Light haptic,
-            // copied from the original's show branch.
-            showDockFromHidden()
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        }
-    }
-    
     // MARK: - Multitask Mode Check
     private func isDockEnabled() -> Bool {
         let multitaskMode = MultitaskMode(rawValue: LCUtils.appGroupUserDefault.integer(forKey: "LCMultitaskMode")) ?? .virtualWindow
@@ -1288,18 +1121,6 @@ class AppInfoProvider {
 @available(iOS 16.0, *)
 public struct MultitaskDockSwiftView: View {
     @EnvironmentObject var dockManager: MultitaskDockManager
-    @AppStorage("LCHideCollapsedDock", store: LCUtils.appGroupUserDefault) var hideCollapsedDock: Bool = false
-
-    /// 隐藏折叠 Dock: when the dock is both collapsed and hidden to
-    /// the side, it is fully hidden (invisible and untouchable),
-    /// not just faded to 0.01 opacity. It comes back when the
-    /// 隐藏快捷栏 switch is turned off (which clears isDockHidden
-    /// via userDefaultsDidChange) — or by the right-edge swipe
-    /// (v16: handleEdgeSwipe recalls it).
-    private var dockHiddenCompletely: Bool {
-        hideCollapsedDock && dockManager.isCollapsed && dockManager.isDockHidden
-    }
-    
     // Calculate dynamic padding based on user settings
     private var dynamicPadding: CGFloat {
         let basePadding: CGFloat = 4
@@ -1309,25 +1130,28 @@ public struct MultitaskDockSwiftView: View {
     
     public var body: some View {
         GeometryReader { g in
-            VStack(spacing: 8) {
-                if dockManager.isCollapsed {
-                    // v17: collapsed = fully invisible. No strip, no
-                    // chevron, no blue indicator — the Dock is gone
-                    // until the edge swipe pops it out. The hosting
-                    // view stays mounted (so the edge recognizer and
-                    // the expand path still work), but it renders
-                    // nothing and takes no touches: an empty SwiftUI
-                    // view has no hit target, so touches pass through
-                    // to the app below.
-                    EmptyView()
-                } else {
-                    VStack(spacing: 8) {
-                        CollapseButtonView()
-                        
-                        MinimizeAllButtonView()
-                            .onTapGesture {
-                                dockManager.minimizeAllWindows()
-                            }
+            // v18: collapsed = NOTHING at all. The v17 EmptyView
+            // sat inside a padded, background-filled VStack, so it
+            // still rendered a faint pill (padding + black 0.3 fill
+            // + white 0.3 stroke, ~8×8 pt) — the "water droplet"
+            // Zoe saw at the right edge after hiding the Dock. The
+            // body itself now branches at the top level: in the
+            // collapsed state there is no VStack, no padding, no
+            // background, no opacity layer — literally no view.
+            // The hosting view stays mounted (so the expand path
+            // still works), but it renders nothing and takes no
+            // touches: an empty SwiftUI view has no hit target, so
+            // touches pass through to the app below. Expand is by
+            // the edge swipe (LCEdgeGestureManager's UIPan), not
+            // by tapping anything — there is nothing to tap.
+            if dockManager.isCollapsed {
+                EmptyView()
+            } else {
+                VStack(spacing: 8) {
+                    MinimizeAllButtonView()
+                        .onTapGesture {
+                            dockManager.minimizeAllWindows()
+                        }
                         
                         ForEach(dockManager.apps) { app in
                             // v16: every running app gets a × that
@@ -1367,27 +1191,25 @@ public struct MultitaskDockSwiftView: View {
                                 .background(Capsule().fill(Color.red.opacity(0.8)))
                         }
                     }
+                .padding(dynamicPadding)
+                .modifier { content in
+                    if #available(iOS 26.0, *), SharedModel.isLiquidGlassEnabled {
+                        content.glassEffect(.regular, in: .rect(cornerRadius: 15))
+                    } else {
+                        content.background(
+                            RoundedRectangle(cornerRadius: 15)
+                                .fill(Color.black.opacity(dockManager.isDockHidden ? 0.3 : 0.7))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 15)
+                                        .stroke(Color.white.opacity(dockManager.isDockHidden ? 0.1 : 0.3), lineWidth: 1)
+                                )
+                        )
+                    }
                 }
+                .scaleEffect(dockManager.isVisible ? 1.0 : 0.8)
+                .opacity(dockManager.isDockHidden ? 0.4 : 1.0)
+                .position(x: g.size.width / 2, y: g.size.height / 2)
             }
-            .padding(dynamicPadding)
-            .modifier { content in
-                if #available(iOS 26.0, *), SharedModel.isLiquidGlassEnabled {
-                    content.glassEffect(.regular, in: .rect(cornerRadius: 15))
-                } else {
-                    content.background(
-                        RoundedRectangle(cornerRadius: 15)
-                            .fill(Color.black.opacity(dockManager.isDockHidden ? 0.3 : 0.7))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 15)
-                                    .stroke(Color.white.opacity(dockManager.isDockHidden ? 0.1 : 0.3), lineWidth: 1)
-                            )
-                    )
-                }
-            }
-            .scaleEffect(dockManager.isVisible ? 1.0 : 0.8)
-            .opacity(dockHiddenCompletely ? 0 : (dockManager.isDockHidden ? 0.4 : 1.0))
-            .allowsHitTesting(!dockHiddenCompletely)
-            .position(x: g.size.width / 2, y: g.size.height / 2)
         }
 
 
@@ -1410,29 +1232,6 @@ public struct MultitaskDockSwiftView: View {
     }
     
     public init() {}
-}
-
-// MARK: - Collapse Button View
-@available(iOS 16.0, *)
-struct CollapseButtonView: View {
-    @EnvironmentObject var dockManager: MultitaskDockManager
-    
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 8)  
-                .fill(Color.gray.opacity(0.8))
-                .frame(width: dockManager.adaptiveIconSize, height: dockManager.adaptiveIconSize)
-            
-            Image(systemName: "chevron.down")
-                .foregroundColor(.white)
-                .font(.system(size: dockManager.adaptiveIconSize * 0.4, weight: .semibold))
-        }
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)  
-                .stroke(Color.white.opacity(0.2), lineWidth: 1)
-        )
-        .animation(.spring(response: MultitaskDockManager.Constants.longAnimationDuration, dampingFraction: MultitaskDockManager.Constants.standardSpringDamping), value: dockManager.adaptiveIconSize)
-    }
 }
 
 // MARK: - Minimize All Button View
