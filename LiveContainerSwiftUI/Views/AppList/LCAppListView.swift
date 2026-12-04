@@ -36,14 +36,17 @@ struct AppReplaceOption : Hashable {
     var appToReplace: LCAppModel?
 }
 
-// Which signing app the top-left button opens. SideKite is the default:
-// that is the signing app Zoe uses. The choice lives in Settings.
+// Which signing app the top-left button opens. Seal is the default:
+// that is the signing app Zoe uses now (she switched from SideKite
+// 2026-12-04). The choice lives in Settings.
 enum SigningAppChoice: String, CaseIterable {
+    case seal = "seal"
     case sideKite = "sidekite"
     case sideStore = "sidestore"
 
     var displayName: String {
         switch self {
+        case .seal: "Seal"
         case .sideKite: "lc.settings.signingAppSideKite".loc
         case .sideStore: "lc.settings.signingAppSideStore".loc
         }
@@ -51,6 +54,7 @@ enum SigningAppChoice: String, CaseIterable {
 
     var urlScheme: String {
         switch self {
+        case .seal: "seal://"
         case .sideKite: "sidekite://"
         case .sideStore: "sidestore://"
         }
@@ -98,8 +102,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     
     @AppStorage("LCMultitaskMode", store: LCUtils.appGroupUserDefault) var multitaskMode: MultitaskMode = .virtualWindow
     @AppStorage("darkModeIcon", store: LCUtils.appGroupUserDefault) private var darkModeIcon = false
-    // Signing app opened by the top-left button (SideKite by default).
-    @AppStorage("LCSigningApp", store: LCUtils.appGroupUserDefault) private var signingApp: SigningAppChoice = .sideKite
+    // Signing app opened by the top-left button (Seal by default).
+    @AppStorage("LCSigningApp", store: LCUtils.appGroupUserDefault) private var signingApp: SigningAppChoice = .seal
     @AppStorage("LCAutoRefreshSources") private var autoRefreshSources = false
     @State private var signingAppMissingAlert = false
     @State private var signingAppMissingMessage = ""
@@ -267,9 +271,10 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                     }
                 }
                 ToolbarItem(placement: .topBarLeading) {
-                    // Signing app (SideKite by default, SideStore if chosen in
-                    // Settings). Always shown; if the app is not installed a
-                    // localised hint is shown instead of failing silently.
+                    // Signing app (Seal by default, SideKite or SideStore if
+                    // chosen in Settings). Always shown; if the app is not
+                    // installed a localised hint is shown instead of failing
+                    // silently.
                     // v23: fixed 44 pt width, same as the other three top
                     // buttons, so the two capsules are symmetric.
                     Button {
@@ -279,7 +284,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                             IconImageView(icon: BuiltInSideStoreAppInfo.shared.iconIsDarkIcon(darkModeIcon))
                                 .frame(width: UIFont.preferredFont(forTextStyle: .body).lineHeight, height: UIFont.preferredFont(forTextStyle: .body).lineHeight)
                         } else {
-                            Label("lc.settings.signingAppSideKite".loc, systemImage: "signature")
+                            Label(signingApp.displayName, systemImage: "signature")
                         }
                     }
                     .frame(width: 44)
@@ -568,13 +573,13 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
 
     // MARK: - Signing app (top-left button)
     //
-    // SideKite by default (that is the signing app Zoe uses); SideStore
-    // when chosen in Settings. The SideStore path keeps the original
-    // behaviour (launch the built-in SideStore app) and only falls back
-    // to the URL scheme when SideStore is not installed as a guest app.
-    // Jump straight to the signing app: no confirmation prompt, no
-    // canOpenURL pre-check. The "not installed" hint is only shown when
-    // the open actually fails (completion handler reports false).
+    // Seal by default (that is the signing app Zoe uses now); SideKite
+    // or SideStore when chosen in Settings. The SideStore path keeps the
+    // original behaviour (launch the built-in SideStore app) and only
+    // falls back to the URL scheme when SideStore is not installed as a
+    // guest app. Jump straight to the signing app: no confirmation
+    // prompt, no canOpenURL pre-check. The "not installed" hint is only
+    // shown when the open actually fails (completion handler reports false).
     private func openSigningApp() {
         if signingApp == .sideStore {
             if UserDefaults.sideStoreExist() {
@@ -592,12 +597,13 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             }
             return
         }
-        guard let url = URL(string: SigningAppChoice.sideKite.urlScheme) else {
+        // Seal and SideKite: open the chosen app's URL scheme.
+        guard let url = URL(string: signingApp.urlScheme) else {
             return
         }
         UIApplication.shared.open(url, options: [:]) { [self] success in
             if !success {
-                signingAppMissingMessage = "lc.appList.sideKiteNotFound".loc
+                signingAppMissingMessage = (signingApp == .seal ? "lc.appList.sealNotFound" : "lc.appList.sideKiteNotFound").loc
                 signingAppMissingAlert = true
             }
         }
