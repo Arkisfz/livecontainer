@@ -768,7 +768,25 @@ class AppInfoProvider {
     }
 
     // Find and bring corresponding multitask view to front
+    /// v26: windowHostingView is attached once in init() to the app-list
+    /// SwiftUI view (keyWindow.rootViewController.view.subviews.first).
+    /// Navigating to Settings replaces that SwiftUI view, which removes
+    /// windowHostingView — and every guest window inside it — from the
+    /// hierarchy. Coming back rebuilds the list but never re-attaches it,
+    /// so guest windows become orphaned: bring-to-front finds the stored
+    /// view but bringSubviewToFront is a no-op on a view with no
+    /// superview, and the app's window never appears (until a restart).
+    /// Re-attach windowHostingView whenever a window is shown or added.
+    private func ensureWindowHostingViewAttached() {
+        guard windowHostingView.window == nil else { return }
+        guard let keyWindow = keyWindow,
+              let firstSubview = keyWindow.rootViewController?.view.subviews.first else { return }
+        firstSubview.addSubview(windowHostingView)
+    }
+
     func bringMultitaskViewToFront(uuid: String, from center: CGPoint? = nil) -> Bool {
+        // v26: re-attach the virtual-window host if Settings navigation orphaned it.
+        ensureWindowHostingViewAttached()
         guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene else {
             return false
         }
@@ -910,6 +928,10 @@ class AppInfoProvider {
         // silently do nothing. A nil re-registration never overwrites
         // a real view.
         DispatchQueue.main.async {
+            // v26: a fresh launch after Settings navigation also needs the
+            // virtual-window host re-attached, or the new window's view
+            // lands inside the orphaned windowHostingView and stays invisible.
+            self.ensureWindowHostingViewAttached()
             if let existing = self.apps.first(where: { $0.appUUID == appUUID }) {
                 if let view = view, existing.view !== view {
                     existing.view = view
