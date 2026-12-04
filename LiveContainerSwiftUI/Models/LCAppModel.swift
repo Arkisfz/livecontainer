@@ -546,9 +546,16 @@ class LCAppModel: ObservableObject, Hashable {
             if #available(iOS 16.1, *) {
                 found = MultitaskWindowManager.openExistingAppWindow(dataUUID: dataUUID)
             }
-            if !found {
-                found = MultitaskDockManager.shared.bringMultitaskViewToFront(uuid: dataUUID)
-            }
+            // v25: openExistingAppWindow returns true whenever the UUID is in
+            // appDict, even if SwiftUI's openWindow is a no-op (stale
+            // environment) and the window never actually appears — that is
+            // how a tapped app ends up running (in the Dock) with its main
+            // screen never showing. Always also try the Dock's
+            // bring-to-front, which finds the live view and animates it
+            // forward; skipping it when openWindow "succeeded" leaves the
+            // window hidden. Re-asserting an already-front window is harmless.
+            let brought = MultitaskDockManager.shared.bringMultitaskViewToFront(uuid: dataUUID)
+            found = found || brought
             if let urlScheme, !found  {
                 UserDefaults.standard.removeObject(forKey: "launchAppUrlScheme")
             }
