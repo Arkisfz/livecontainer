@@ -600,6 +600,12 @@
         self.stagePreviousFrame = self.view.frame;
     }
     self.isOnStage = YES;
+    // v38: hide window bar synchronously before showing, else
+    // the three buttons flash once on stage entry (Zoe).
+    if (![NSUserDefaults.lcSharedDefaults boolForKey:@"LCStageShowWindowBar"]) {
+        self.navigationBar.hidden = YES;
+        self.navigationBar.alpha = 0;
+    }
     self.view.hidden = NO;
     self.view.alpha = 1;
     self.view.transform = CGAffineTransformIdentity;
