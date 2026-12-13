@@ -34328,6 +34328,91 @@
         }
       }
     },
+    "lc.gesture.appPanelStyle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesture Style"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手势样式"
+          }
+        }
+      }
+    },
+    "lc.gesture.appPanelStyleCards": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System Cards"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统卡片"
+          }
+        }
+      }
+    },
+    "lc.gesture.appPanelStyleTaskbar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original Taskbar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原任务栏"
+          }
+        }
+      }
+    },
+    "lc.gesture.appPanelCardsDesc": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag inward from the left edge (finger moves right) to open system-style multitask cards. Triggers after 30 pt of travel in the lower half of the screen. Swipe sideways to browse, tap a card to enter that app, swipe a card up to close it, and tap blank space to return to the LiveContainer home."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左边缘向内拖（手指右移）打开系统式多任务卡片，在屏幕下半部滑动 30pt 后触发。左右滑动浏览，点卡片进入应用，上滑卡片关闭应用，点空白处回到 LiveContainer 主页。"
+          }
+        }
+      }
+    },
+    "lc.gesture.appPanelCardsDescLeft": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag inward from the right edge (finger moves left) to open system-style multitask cards. Triggers after 30 pt of travel in the lower half of the screen. Swipe sideways to browse, tap a card to enter that app, swipe a card up to close it, and tap blank space to return to the LiveContainer home."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右边缘向内拖（手指左移）打开系统式多任务卡片，在屏幕下半部滑动 30pt 后触发。左右滑动浏览，点卡片进入应用，上滑卡片关闭应用，点空白处回到 LiveContainer 主页。"
+          }
+        }
+      }
+    },
     "lc.gesture.switchApp": {
       "extractionState": "manual",
       "localizations": {

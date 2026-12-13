@@ -62,6 +62,11 @@ struct LCMultitaskGestureView: View {
     // the 20 pt edge-origin zone itself is fixed, not a setting).
     @AppStorage("LCEdgeSwipeVerticalZone") var triggerZone = "middle"
 
+    // Dock-edge presentation (v28): system-style cards by default,
+    // original taskbar still selectable. Read live by
+    // LCEdgeGestureManager and mirrored to guest processes.
+    @AppStorage("LCEdgeDockGestureStyle") var dockGestureStyle = "cards"
+
     // Taskbar (Dock) gesture (v16): the Dock has NO switch and NO
     // sensitivity of its own — it uses the ORIGINAL Dock's edge
     // swipe (UIScreenEdgePanGestureRecognizer, 30 pt of horizontal
@@ -223,16 +228,38 @@ struct LCMultitaskGestureView: View {
 
     @ViewBuilder
     private var appPanelSection: some View {
-        // v16: description only — the Dock gesture has no switch
-        // and no sensitivity (see the note on the properties above).
-        // The footer text (lc.gesture.appPanelDesc[Left]) is the
-        // whole section: it tells the user which edge, how far, and
-        // what the × and 全部关闭 do.
-        if matchesTitle("lc.gesture.appPanel".loc) {
+        // v28: the Dock edge opens either the system-style card
+        // switcher (default) or the original taskbar. The gesture
+        // itself still has no sensitivity setting — fixed 30 pt,
+        // lower half only — only its presentation is selectable.
+        if matchesAny(["lc.gesture.appPanel".loc,
+                       "lc.gesture.appPanelStyle".loc,
+                       "lc.gesture.appPanelStyleCards".loc,
+                       "lc.gesture.appPanelStyleTaskbar".loc]) {
             SettingsSectionHeader(text: "lc.gesture.appPanel".loc)
-            SettingsSectionFooter(text: leftHanded
-                ? "lc.gesture.appPanelDescLeft".loc
-                : "lc.gesture.appPanelDesc".loc)
+            SettingsCard {
+                HStack(spacing: 12) {
+                    SettingsIcon(systemName: "rectangle.on.rectangle", color: .blue)
+                    Text("lc.gesture.appPanelStyle".loc)
+                    Spacer()
+                    Picker(selection: $dockGestureStyle) {
+                        Text("lc.gesture.appPanelStyleCards".loc).tag("cards")
+                        Text("lc.gesture.appPanelStyleTaskbar".loc).tag("taskbar")
+                    } label: {
+                        EmptyView()
+                    }
+                    .pickerStyle(.menu)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+            }
+            SettingsSectionFooter(text: dockGestureStyle == "cards"
+                ? (leftHanded
+                    ? "lc.gesture.appPanelCardsDescLeft".loc
+                    : "lc.gesture.appPanelCardsDesc".loc)
+                : (leftHanded
+                    ? "lc.gesture.appPanelDescLeft".loc
+                    : "lc.gesture.appPanelDesc".loc))
         }
     }
 

@@ -115,6 +115,9 @@ import UIKit
     private static let switchThresholdKey = "LCEdgeSwipeThreshold"
     private static let leftHandedKey = "LCEdgeSwipeLeftHanded"
     private static let verticalZoneKey = "LCEdgeSwipeVerticalZone"
+    /// Dock-edge presentation (v28): "cards" (system-style card
+    /// switcher, default) or "taskbar" (the original Dock).
+    private static let dockGestureStyleKey = "LCEdgeDockGestureStyle"
     private static let lastWindowUUIDKey = "LCEdgeSwipeLastWindowUUID"
 
     /// Darwin notification names the guest-process funnel posts
@@ -395,6 +398,13 @@ import UIKit
     /// Vertical trigger band: "full" | "middle" (default) | "lower".
     private var verticalZone: String {
         UserDefaults.standard.string(forKey: Self.verticalZoneKey) ?? "middle"
+    }
+
+    /// Dock-edge style (v28). Only the exact "taskbar" value
+    /// selects the original Dock; anything else uses cards.
+    private var dockGestureStyle: String {
+        let value = UserDefaults.standard.string(forKey: Self.dockGestureStyleKey) ?? "cards"
+        return value == "taskbar" ? "taskbar" : "cards"
     }
 
     // MARK: - Diagnostics (v12)
@@ -898,6 +908,13 @@ import UIKit
         if shared.string(forKey: Self.verticalZoneKey) != zone {
             shared.set(zone, forKey: Self.verticalZoneKey)
         }
+        // v28: the guest funnel must know whether the Dock edge
+        // opens cards (allowed even when the taskbar is hidden by
+        // setting) or the original taskbar (hidden means hidden).
+        let style = dockGestureStyle
+        if shared.string(forKey: Self.dockGestureStyleKey) != style {
+            shared.set(style, forKey: Self.dockGestureStyleKey)
+        }
     }
 
     /// v23: the Dock edge only fires in the lower half of the
@@ -973,6 +990,12 @@ import UIKit
         // MultitaskDockManager is iOS 16+ only; on iOS 15 there are
         // no multitask windows to toggle.
         guard #available(iOS 16.0, *) else { return }
+        // v28: a desktop swipe while the card switcher is open first
+        // takes the overlay away, then applies the normal toggle to
+        // the windows underneath it.
+        if LCAppSwitcherManager.shared.isVisible {
+            LCAppSwitcherManager.shared.dismiss(animated: false)
+        }
         // One swipe = one toggle (0.35 s lock).
         guard Date() >= lockedUntil else {
             log("desktop-toggle NO-OP locked")
@@ -1021,6 +1044,49 @@ import UIKit
         }
     }
 
+    // MARK: - Card switcher callbacks (v28)
+
+    /// Blank-space tap in the card switcher: like tapping the
+    /// background of the iOS app switcher, everything minimises
+    /// and the LiveContainer home shows. The frontmost app is
+    /// remembered so the desktop-edge swipe restores it.
+    func showDesktopFromSwitcher(currentUUID: String?) {
+        guard #available(iOS 16.0, *) else { return }
+        let dock = MultitaskDockManager.shared
+        guard !dock.apps.isEmpty else {
+            allWindowsMinimized = false
+            return
+        }
+        lastActiveWindowUUID = currentUUID ?? currentWindowUUID()
+            ?? lastSwitchedUUID ?? dock.apps.last?.appUUID
+        log("switcher show-desktop count=\(dock.apps.count) lastActive=\(lastActiveWindowUUID ?? "nil")")
+        for app in dock.apps {
+            minimizeWindow(uuid: app.appUUID)
+        }
+        allWindowsMinimized = true
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    /// A card was tapped and its window brought forward.
+    func noteSwitcherSelected(uuid: String) {
+        allWindowsMinimized = false
+        lastActiveWindowUUID = uuid
+        lastSwitchedUUID = uuid
+    }
+
+    /// A card was swiped up and its window closed.
+    func noteSwitcherClosed(uuid: String) {
+        if lastActiveWindowUUID == uuid {
+            lastActiveWindowUUID = nil
+        }
+        if lastSwitchedUUID == uuid {
+            lastSwitchedUUID = nil
+        }
+        if #available(iOS 16.0, *), MultitaskDockManager.shared.apps.count <= 1 {
+            allWindowsMinimized = false
+        }
+    }
+
     /// Toggle the Dock (v18): expand if collapsed/hidden, collapse
     /// if expanded. Driven by this UIPan — the Dock's own edge
     /// recognizer is gone. Uses the same 0.35 s lock as the desktop
@@ -1041,6 +1107,27 @@ import UIKit
         // edge recognizer had).
         guard !dock.apps.isEmpty else {
             log("dock-toggle NO-OP no-apps")
+            return
+        }
+        // v28: the Dock edge has two presentations. Cards are the
+        // default; the original taskbar stays one setting away.
+        // A second Dock-edge swipe while cards are open dismisses
+        // them back to the current app.
+        if LCAppSwitcherManager.shared.isVisible {
+            lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            log("switcher dismiss via dock-edge")
+            LCAppSwitcherManager.shared.dismiss()
+            return
+        }
+        if dockGestureStyle == "cards" {
+            lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            log("switcher present current=\(currentWindowUUID() ?? "nil")")
+            if dock.isTaskbarOut {
+                dock.hideDockToSide()
+            }
+            _ = LCAppSwitcherManager.shared.present(currentUUID: currentWindowUUID())
             return
         }
         // The 隐藏快捷栏 switch is authoritative (v18): when the
@@ -1072,6 +1159,9 @@ import UIKit
     /// guard is a second layer.
     private func dismissDockFromGuest() {
         guard #available(iOS 16.0, *) else { return }
+        // v28: taps are owned by the card overlay while it is open;
+        // a stale guest tap must not collapse anything underneath.
+        guard !LCAppSwitcherManager.shared.isVisible else { return }
         let dock = MultitaskDockManager.shared
         guard dock.isTaskbarOut else { return }
         log("dock-dismiss from guest")

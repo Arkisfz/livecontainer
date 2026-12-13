@@ -46,6 +46,8 @@ enum LCSettingsBackup {
     ]
     private static let stringKeysStandard: [String] = [
         "LCEdgeSwipeVerticalZone",
+        // v28: Dock-edge presentation (cards / taskbar).
+        "LCEdgeDockGestureStyle",
     ]
     private static let stringKeysAppGroup: [String] = [
         "LCSigningApp",

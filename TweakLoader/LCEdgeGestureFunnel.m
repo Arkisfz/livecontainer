@@ -32,6 +32,9 @@
 static NSString *const LCEdgeGuestToggleDockNotification = @"com.kdt.livecontainer.edge.toggleDock";
 static NSString *const LCEdgeGuestToggleDesktopNotification = @"com.kdt.livecontainer.edge.toggleDesktop";
 static NSString *const LCEdgeGuestDismissDockNotification = @"com.kdt.livecontainer.edge.dismissDock";
+// v28 card-switcher snapshot channel (must match LCAppSwitcherView.swift).
+static NSString *const LCSwitcherSnapshotRequestNotification = @"com.kdt.livecontainer.switcher.snapshot.request";
+static NSString *const LCSwitcherSnapshotDoneNotification = @"com.kdt.livecontainer.switcher.snapshot.done";
 
 // MARK: - Constants (copied from LCEdgeGestureManager.swift —
 // keep the two files in sync when these change).
@@ -101,6 +104,13 @@ static CGFloat LCEdgeSensitivityScale(void) {
     if (t >= 80) return 1.5;
     if (t <= 40) return 0.75;
     return 1.0;
+}
+
+/// v28: Dock-edge style mirrored by the host. Cards are allowed
+/// even when the taskbar itself is hidden by setting.
+static BOOL LCEdgeUsesCardSwitcher(void) {
+    NSString *style = [LCEdgeSharedDefaults() stringForKey:@"LCEdgeDockGestureStyle"];
+    return ![style isEqualToString:@"taskbar"];
 }
 
 static BOOL LCEdgeHideDockSetting(void) {
@@ -299,7 +309,7 @@ static void LCEdgePerformAction(LCEdgeGuestAction action) {
     // The 隐藏快捷栏 switch is authoritative (v18): while it is
     // ON, an edge swipe must NOT bring the Dock back. Checked
     // BEFORE the lock, so a blocked swipe does not consume it.
-    if (action == LCEdgeGuestActionToggleDock && LCEdgeHideDockSetting()) {
+    if (action == LCEdgeGuestActionToggleDock && !LCEdgeUsesCardSwitcher() && LCEdgeHideDockSetting()) {
         LCEdgeGuestLog(@"guest toggleDock NO-OP hidden-by-switch");
         return;
     }
@@ -469,6 +479,106 @@ static void LCEdgeFunnelEvent(UIEvent *event) {
     }
 }
 
+// MARK: - Card-switcher snapshot capture (v28)
+//
+// The host cannot capture a guest window: it only holds a remote
+// FBScene projection, and hierarchy drawing there yields a black
+// image. So the host broadcasts a Darwin request and each guest
+// captures its OWN key window, writing <dataUUID>.jpg into the App
+// Group cache for the host's card switcher to read. The dataUUID
+// is the last component of the guest HOME path
+// (.../Data/Application/<dataUUID>), set by LCBootstrap.
+
+static NSString *LCSwitcherSanitizedUUID(void) {
+    const char *home = getenv("HOME");
+    if (!home) return nil;
+    NSString *name = [[NSString stringWithUTF8String:home] lastPathComponent];
+    NSMutableString *safe = [NSMutableString stringWithCapacity:name.length];
+    NSCharacterSet *allowed = [NSCharacterSet alphanumericCharacterSet];
+    for (NSUInteger i = 0; i < name.length; i++) {
+        unichar c = [name characterAtIndex:i];
+        if ([allowed characterIsMember:c] || c == '-' || c == '_') {
+            [safe appendFormat:@"%C", c];
+        }
+    }
+    return safe.length > 0 ? safe : nil;
+}
+
+static void LCSwitcherCaptureSnapshot(void) {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ LCSwitcherCaptureSnapshot(); });
+        return;
+    }
+    NSString *uuid = LCSwitcherSanitizedUUID();
+    NSURL *groupPath = [NSClassFromString(@"LCSharedUtils") appGroupPath];
+    if (!uuid || !groupPath) {
+        LCEdgeGuestLog(@"switcher snapshot skipped uuid=%@ group=%@", uuid, groupPath);
+        return;
+    }
+
+    UIWindow *bestWindow = nil;
+    CGFloat bestArea = 0;
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+        for (UIWindow *window in [(UIWindowScene *)scene windows]) {
+            if (window.hidden || window.alpha < 0.05) continue;
+            if (window.windowLevel != UIWindowLevelNormal) continue;
+            CGFloat area = window.bounds.size.width * window.bounds.size.height;
+            if (window.isKeyWindow || area > bestArea) {
+                bestWindow = window;
+                bestArea = area;
+                if (window.isKeyWindow) break;
+            }
+        }
+        if (bestWindow.isKeyWindow) break;
+    }
+    if (!bestWindow || bestWindow.bounds.size.width < 1 || bestWindow.bounds.size.height < 1) {
+        LCEdgeGuestLog(@"switcher snapshot skipped no-window uuid=%@", uuid);
+        return;
+    }
+
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 1.0;
+    format.opaque = YES;
+    UIGraphicsImageRenderer *renderer =
+        [[UIGraphicsImageRenderer alloc] initWithSize:bestWindow.bounds.size format:format];
+    UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [bestWindow drawViewHierarchyInRect:bestWindow.bounds afterScreenUpdates:NO];
+    }];
+    NSData *jpeg = UIImageJPEGRepresentation(image, 0.72);
+    if (!jpeg.length) {
+        LCEdgeGuestLog(@"switcher snapshot failed encode uuid=%@", uuid);
+        return;
+    }
+
+    NSURL *directory = [[[[groupPath URLByAppendingPathComponent:@"LiveContainer" isDirectory:YES]
+        URLByAppendingPathComponent:@"Library" isDirectory:YES]
+        URLByAppendingPathComponent:@"Caches" isDirectory:YES]
+        URLByAppendingPathComponent:@"SwitcherSnapshots" isDirectory:YES];
+    [[NSFileManager defaultManager] createDirectoryAtURL:directory
+                             withIntermediateDirectories:YES
+                                              attributes:nil
+                                                   error:nil];
+    NSURL *fileURL = [directory URLByAppendingPathComponent:
+        [NSString stringWithFormat:@"%@.jpg", uuid]];
+    BOOL written = [jpeg writeToURL:fileURL atomically:YES];
+    LCEdgeGuestLog(@"switcher snapshot uuid=%@ written=%d bytes=%lu",
+                   uuid, written, (unsigned long)jpeg.length);
+    if (written) {
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             (__bridge CFStringRef)LCSwitcherSnapshotDoneNotification,
+                                             NULL, NULL, true);
+    }
+}
+
+static void LCSwitcherSnapshotRequestCallback(CFNotificationCenterRef center,
+                                              void *observer,
+                                              CFNotificationName name,
+                                              const void *object,
+                                              CFDictionaryRef userInfo) {
+    dispatch_async(dispatch_get_main_queue(), ^{ LCSwitcherCaptureSnapshot(); });
+}
+
 // MARK: - Hook + install
 //
 // Distinct category/method names from the host's
@@ -505,6 +615,12 @@ void LCEdgeGestureFunnelInstall(void) {
             return;
         }
         swizzle([UIApplication class], @selector(sendEvent:), @selector(lc_guestHook_sendEvent:));
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
+                                        NULL,
+                                        LCSwitcherSnapshotRequestCallback,
+                                        (__bridge CFStringRef)LCSwitcherSnapshotRequestNotification,
+                                        NULL,
+                                        CFNotificationSuspensionBehaviorDeliverImmediately);
         LCEdgeGuestLog(@"guest funnel installed");
     });
 }
