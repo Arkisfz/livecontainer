@@ -544,14 +544,13 @@
             self.resizeHandle.alpha = 1;
             
             [self.appSceneVC updateSettingsWithBlock:updateSettingsBlock];
-            
+            // v38: scale content with the frame, not after it —
+            // completion-only scaling showed content shrinking
+            // visibly inside the already-small window (Zoe).
+            [self applyScalePolicyForCurrentFrame];
             [self.view layoutIfNeeded];
         } completion:^(BOOL finished) {
-            // 最大化时收起快捷栏: expand the Dock again (only when
-            // no other window is still maximised), and re-apply the
-            // scale policy for the restored frame.
             [self restoreDockAfterMaximizedWindowIfNeeded];
-            [self applyScalePolicyForCurrentFrame];
             UIImage *maximizeImage = [UIImage systemImageNamed:@"arrow.up.left.and.arrow.down.right.circle"];
             UIImageConfiguration *maximizeConfig = [UIImageSymbolConfiguration configurationWithPointSize:16.0 weight:UIImageSymbolWeightMedium];
             self.maximizeButton.image = [maximizeImage imageWithConfiguration:maximizeConfig];
@@ -571,12 +570,9 @@
             self.resizeHandle.alpha = 0;
             
             [self.appSceneVC updateSettingsWithBlock:updateSettingsBlock];
-            
+            [self applyScalePolicyForCurrentFrame];
             [self.view layoutIfNeeded];
         } completion:^(BOOL finished) {
-            // 自适应缩放比例: a maximised window is fullscreen-wide,
-            // so its adaptive ratio is 1.0.
-            [self applyScalePolicyForCurrentFrame];
             UIImage *restoreImage = [UIImage systemImageNamed:@"arrow.down.right.and.arrow.up.left.circle"];
             UIImageConfiguration *restoreConfig = [UIImageSymbolConfiguration configurationWithPointSize:16.0 weight:UIImageSymbolWeightMedium];
             self.maximizeButton.image = [restoreImage imageWithConfiguration:restoreConfig];
