@@ -445,6 +445,28 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
               let thumb = thumbs.first(where: { $0.container === container }),
               let window = keyWindow() else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        // v37 swap continuity (Zoe: switching felt unnatural):
+        // the tapped thumbnail visually expands into the centre
+        // while the live window fades in underneath it.
+        let thumbFrame = thumb.image.convert(thumb.image.bounds, to: window)
+        let centre = centreFrame(in: window)
+        let ghost = UIImageView(frame: thumbFrame)
+        ghost.image = thumb.image.image
+        ghost.contentMode = .scaleAspectFill
+        ghost.clipsToBounds = true
+        ghost.layer.cornerRadius = 16
+        ghost.backgroundColor = UIColor(white: 0.08, alpha: 1)
+        window.addSubview(ghost)
+        UIView.animate(withDuration: 0.32, delay: 0,
+                       usingSpringWithDamping: 0.88,
+                       initialSpringVelocity: 0.2,
+                       options: [.curveEaseOut]) {
+            ghost.frame = centre
+            ghost.layer.cornerRadius = 24
+        } completion: { _ in
+            UIView.animate(withDuration: 0.15) { ghost.alpha = 0 }
+                completion: { _ in ghost.removeFromSuperview() }
+        }
         // Current centre goes back to the rail; the tapped app
         // becomes the live centre window.
         if let currentUUID = selectedUUID,
