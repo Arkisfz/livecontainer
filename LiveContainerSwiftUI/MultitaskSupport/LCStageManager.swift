@@ -295,6 +295,11 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     @objc private func stagePanned(_ gesture: UIPanGestureRecognizer) {
         guard isActive, gesture.state == .changed else { return }
         let t = gesture.translation(in: gesture.view)
+        // Only a swipe starting at the physical screen edge
+        // counts (Zoe, v36) — the centre window's own edge is
+        // the guest app's back gesture, never ours.
+        let startX = gesture.location(in: nil).x - t.x
+        guard startX <= 44 else { return }
         guard t.x > 40, abs(t.x) > abs(t.y) * 1.5 else { return }
         gesture.state = .cancelled
         let selected = selectedUUID
