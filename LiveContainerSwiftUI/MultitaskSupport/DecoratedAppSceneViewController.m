@@ -19,6 +19,11 @@
 // YES when this window collapsed the Dock because it was maximised
 // (LCMaximizeCollapseDock); cleared when the Dock is expanded again.
 @property(nonatomic) BOOL collapsedDockForMaximize;
+// Stage Manager state: how this window looked before it went on
+// stage, so exit can restore it exactly.
+@property(nonatomic) BOOL stageWasMaximized;
+@property(nonatomic) CGRect stagePreviousFrame;
+@property(nonatomic) BOOL stageEntering;
 @end
 
 @implementation DecoratedAppSceneViewController
@@ -426,6 +431,10 @@
 }
 
 - (void)closeWindow {
+    if (self.isOnStage) {
+        self.isOnStage = NO;
+        if (self.stageExitHandler) self.stageExitHandler();
+    }
     _isAppTerminationRequested = true;
     // 记住窗口位置: persist the window before it goes away.
     [self saveWindowGeometry];
@@ -454,6 +463,10 @@
 
 - (void)minimizeWindow {
     if (self.view.hidden) return;
+    if (self.isOnStage) {
+        self.isOnStage = NO;
+        if (self.stageExitHandler) self.stageExitHandler();
+    }
     [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
         self.view.alpha = 0;
         self.view.transform = CGAffineTransformMakeScale(0.1, 0.1);
@@ -504,6 +517,14 @@
 }
 
 - (void)maximizeWindow {
+    // Maximising from the stage title bar leaves Stage Manager:
+    // take the rail down, then expand as usual. (enterStage uses
+    // this same method to un-maximise, with isOnStage already set
+    // but stageEntering suppressing the exit callback.)
+    if (self.isOnStage && !self.isMaximized && !self.stageEntering) {
+        self.isOnStage = NO;
+        if (self.stageExitHandler) self.stageExitHandler();
+    }
     void (^updateSettingsBlock)(UIMutableApplicationSceneSettings *settings);
     
     [self.view layoutIfNeeded];
@@ -556,6 +577,83 @@
             UIImage *restoreImage = [UIImage systemImageNamed:@"arrow.down.right.and.arrow.up.left.circle"];
             UIImageConfiguration *restoreConfig = [UIImageSymbolConfiguration configurationWithPointSize:16.0 weight:UIImageSymbolWeightMedium];
             self.maximizeButton.image = [restoreImage imageWithConfiguration:restoreConfig];
+        }];
+    }
+}
+
+
+// MARK: - Stage Manager
+
+- (void)clearStageState {
+    self.isOnStage = NO;
+    self.stageEntering = NO;
+    self.stageExitHandler = nil;
+}
+
+- (void)enterStageWithFrame:(CGRect)frame {
+    if (!self.isOnStage) {
+        self.stageWasMaximized = self.isMaximized;
+        self.stagePreviousFrame = self.view.frame;
+    }
+    self.isOnStage = YES;
+    self.view.hidden = NO;
+    self.view.alpha = 1;
+    self.view.transform = CGAffineTransformIdentity;
+    if (self.isMaximized) {
+        // Un-maximise into the stage rect: originalFrame is the
+        // restore target maximizeWindow animates to, with a
+        // normalised origin.
+        CGRect maxFrame = UIEdgeInsetsInsetRect(self.view.window.frame, self.view.window.safeAreaInsets);
+        if (maxFrame.size.width > 0 && maxFrame.size.height > 0) {
+            self.originalFrame = CGRectMake(frame.origin.x / maxFrame.size.width,
+                                            frame.origin.y / maxFrame.size.height,
+                                            frame.size.width, frame.size.height);
+        }
+        self.stageEntering = YES;
+        [self maximizeWindow];
+        self.stageEntering = NO;
+    } else {
+        [UIView animateWithDuration:0.32 delay:0
+                            options:UIViewAnimationOptionCurveEaseInOut
+                         animations:^{
+            self.view.frame = frame;
+            self.view.layer.borderWidth = 1;
+            self.resizeHandle.alpha = 1;
+            [self.view layoutIfNeeded];
+        } completion:^(BOOL finished) {
+            [self updateOriginalFrame];
+            [self applyScalePolicyForCurrentFrame];
+            [self.appSceneVC updateSettingsWithBlock:^(UIMutableApplicationSceneSettings *settings) {
+                [self updateWindowedFrameWithSettings:settings];
+            }];
+        }];
+    }
+    [self updateVerticalConstraints];
+}
+
+- (void)exitStageRestore {
+    if (!self.isOnStage) return;
+    self.isOnStage = NO;
+    self.stageExitHandler = nil;
+    if (self.stageWasMaximized) {
+        if (!self.isMaximized) {
+            // Expand back to fullscreen; originalFrame becomes the
+            // stage rect, so a later un-maximise returns there.
+            [self maximizeWindow];
+        }
+    } else {
+        CGRect target = self.stagePreviousFrame;
+        [UIView animateWithDuration:0.32 delay:0
+                            options:UIViewAnimationOptionCurveEaseInOut
+                         animations:^{
+            self.view.frame = target;
+            [self.view layoutIfNeeded];
+        } completion:^(BOOL finished) {
+            [self updateOriginalFrame];
+            [self applyScalePolicyForCurrentFrame];
+            [self.appSceneVC updateSettingsWithBlock:^(UIMutableApplicationSceneSettings *settings) {
+                [self updateWindowedFrameWithSettings:settings];
+            }];
         }];
     }
 }

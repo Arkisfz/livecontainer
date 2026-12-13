@@ -36,16 +36,19 @@ struct AppReplaceOption : Hashable {
     var appToReplace: LCAppModel?
 }
 
-// Which signing app the top-left button opens. Seal is the default:
-// that is the signing app Zoe uses now (she switched from SideKite
-// 2026-12-04). The choice lives in Settings.
+// Signing apps reachable from the + menu's 签名跳转 submenu
+// (v31; the top-left button is gone so the two top capsules stay
+// symmetric). Gnoix is the default: that is what Zoe signs with
+// now. The choice also lives in Settings.
 enum SigningAppChoice: String, CaseIterable {
+    case gnoix = "gnoix"
     case seal = "seal"
     case sideKite = "sidekite"
     case sideStore = "sidestore"
 
     var displayName: String {
         switch self {
+        case .gnoix: "Gnoix"
         case .seal: "Seal"
         case .sideKite: "lc.settings.signingAppSideKite".loc
         case .sideStore: "lc.settings.signingAppSideStore".loc
@@ -54,9 +57,19 @@ enum SigningAppChoice: String, CaseIterable {
 
     var urlScheme: String {
         switch self {
+        case .gnoix: "gnoix://"
         case .seal: "seal://"
         case .sideKite: "sidekite://"
         case .sideStore: "sidestore://"
+        }
+    }
+
+    var notFoundMessageKey: String {
+        switch self {
+        case .gnoix: "lc.appList.gnoixNotFound"
+        case .seal: "lc.appList.sealNotFound"
+        case .sideKite: "lc.appList.sideKiteNotFound"
+        case .sideStore: "lc.appList.sideStoreNotFound"
         }
     }
 }
@@ -103,7 +116,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     @AppStorage("LCMultitaskMode", store: LCUtils.appGroupUserDefault) var multitaskMode: MultitaskMode = .virtualWindow
     @AppStorage("darkModeIcon", store: LCUtils.appGroupUserDefault) private var darkModeIcon = false
     // Signing app opened by the top-left button (Seal by default).
-    @AppStorage("LCSigningApp", store: LCUtils.appGroupUserDefault) private var signingApp: SigningAppChoice = .seal
+    @AppStorage("LCSigningApp", store: LCUtils.appGroupUserDefault) private var signingApp: SigningAppChoice = .gnoix
     @AppStorage("LCAutoRefreshSources") private var autoRefreshSources = false
     @State private var signingAppMissingAlert = false
     @State private var signingAppMissingMessage = ""
@@ -260,6 +273,19 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                                 Button("lc.appList.openLink".loc, systemImage: "link", action: {
                                     Task { await onOpenWebViewTapped() }
                                 })
+                                Divider()
+                                // v31: signing-app jump lives here now
+                                // (was the top-left button), Gnoix first.
+                                Menu {
+                                    ForEach(SigningAppChoice.allCases, id: \.self) { choice in
+                                        Button(choice.displayName, systemImage: "signature", action: {
+                                            signingApp = choice
+                                            openSigningApp(choice)
+                                        })
+                                    }
+                                } label: {
+                                    Label("lc.appList.signingJump".loc, systemImage: "signature")
+                                }
                             } label: {
                                 Label("lc.common.add".loc, systemImage: "plus")
                                     .frame(width: 44)
@@ -270,59 +296,37 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                         }
                     }
                 }
-                ToolbarItem(placement: .topBarLeading) {
-                    // Signing app (Seal by default, SideKite or SideStore if
-                    // chosen in Settings). Always shown; if the app is not
-                    // installed a localised hint is shown instead of failing
-                    // silently.
-                    // v23: fixed 44 pt width, same as the other three top
-                    // buttons, so the two capsules are symmetric.
-                    Button {
-                        openSigningApp()
-                    } label: {
-                        if signingApp == .sideStore {
-                            IconImageView(icon: BuiltInSideStoreAppInfo.shared.iconIsDarkIcon(darkModeIcon))
-                                .frame(width: UIFont.preferredFont(forTextStyle: .body).lineHeight, height: UIFont.preferredFont(forTextStyle: .body).lineHeight)
-                        } else {
-                            Label(signingApp.displayName, systemImage: "signature")
-                        }
-                    }
-                    .frame(width: 44)
-                }
+                // v31: one gear on the right, mirroring the single
+                // + on the left. Settings and sort both live in
+                // its menu, one row each.
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Picker("lc.appList.sortBy".loc, selection: $sharedAppSortManager.appSortType) {
-                            ForEach(AppSortType.allCases, id: \.self) { sortType in
-                                Label(sortType.displayName, systemImage: sortType.systemImage)
-                                    .tag(sortType)
+                        Button("lc.tabView.settings".loc, systemImage: "gearshape.fill", action: {
+                            sharedModel.selectedTab = .settings
+                        })
+                        Menu {
+                            Picker("lc.appList.sortBy".loc, selection: $sharedAppSortManager.appSortType) {
+                                ForEach(AppSortType.allCases, id: \.self) { sortType in
+                                    Label(sortType.displayName, systemImage: sortType.systemImage)
+                                        .tag(sortType)
+                                }
                             }
-                        }
-                        .onChange(of: sharedAppSortManager.appSortType) { newValue in
+                            .onChange(of: sharedAppSortManager.appSortType) { newValue in
+                                if sharedAppSortManager.appSortType == .custom {
+                                    customSortViewPresent = true
+                                }
+                            }
                             if sharedAppSortManager.appSortType == .custom {
-                                customSortViewPresent = true
+                                Divider()
+                                Button {
+                                    customSortViewPresent = true
+                                } label: {
+                                    Label("lc.appList.sort.customManage".loc, systemImage: "slider.horizontal.3")
+                                }
                             }
+                        } label: {
+                            Label("lc.appList.sortSettings".loc, systemImage: "line.3.horizontal.decrease.circle")
                         }
-                        if sharedAppSortManager.appSortType == .custom {
-                            Divider()
-                            
-                            Button {
-                                customSortViewPresent = true
-                            } label: {
-                                Label("lc.appList.sort.customManage".loc, systemImage: "slider.horizontal.3")
-                            }
-                        }
-                    } label: {
-                        Label("lc.appList.sortBy".loc, systemImage: "line.3.horizontal.decrease.circle")
-                            .frame(width: 44)
-                    }
-                }
-
-                // v23: Settings moved here from the removed bottom tab
-                // bar. Declared after the sort menu so it sits at the
-                // far right of the right capsule.
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        sharedModel.selectedTab = .settings
                     } label: {
                         Label("lc.tabView.settings".loc, systemImage: "gearshape.fill")
                             .frame(width: 44)
@@ -571,17 +575,17 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
         }
     }
 
-    // MARK: - Signing app (top-left button)
+    // MARK: - Signing app jump (+ menu)
     //
-    // Seal by default (that is the signing app Zoe uses now); SideKite
-    // or SideStore when chosen in Settings. The SideStore path keeps the
+    // Gnoix first (that is what Zoe signs with now); Seal, SideKite
+    // and SideStore stay available. The SideStore path keeps the
     // original behaviour (launch the built-in SideStore app) and only
     // falls back to the URL scheme when SideStore is not installed as a
     // guest app. Jump straight to the signing app: no confirmation
     // prompt, no canOpenURL pre-check. The "not installed" hint is only
     // shown when the open actually fails (completion handler reports false).
-    private func openSigningApp() {
-        if signingApp == .sideStore {
+    private func openSigningApp(_ choice: SigningAppChoice) {
+        if choice == .sideStore {
             if UserDefaults.sideStoreExist() {
                 LCUtils.openSideStore(delegate: self)
                 return
@@ -597,13 +601,12 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             }
             return
         }
-        // Seal and SideKite: open the chosen app's URL scheme.
-        guard let url = URL(string: signingApp.urlScheme) else {
+        guard let url = URL(string: choice.urlScheme) else {
             return
         }
         UIApplication.shared.open(url, options: [:]) { [self] success in
             if !success {
-                signingAppMissingMessage = (signingApp == .seal ? "lc.appList.sealNotFound" : "lc.appList.sideKiteNotFound").loc
+                signingAppMissingMessage = choice.notFoundMessageKey.loc
                 signingAppMissingAlert = true
             }
         }

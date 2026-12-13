@@ -1,0 +1,450 @@
+//
+//  LCStageManager.swift
+//  LiveContainerSwiftUI
+//
+//  iPad Stage Manager, adapted to iPhone portrait (v31).
+//
+//  Unlike the system-card switcher (snapshots in an overlay), the
+//  centre window here is the real guest window, shrunk to the
+//  stage rect and fully operable — like native Stage Manager.
+//  Recent apps stack down a rail on the left as snapshot
+//  thumbnails; tapping one swaps it into the centre live.
+//  Tapping the blank background, or the Dock-edge swipe again,
+//  leaves stage and restores the centre window (fullscreen if it
+//  was maximised before, otherwise its old windowed frame).
+//  Maximising / minimising / closing the centre window from its
+//  title bar also leaves stage (DecoratedAppSceneViewController
+//  reports it through stageExitHandler).
+//
+
+import UIKit
+
+@available(iOS 16.0, *)
+final class LCStageManager: NSObject, UIScrollViewDelegate {
+    static let shared = LCStageManager()
+
+    private(set) var isActive = false
+    private(set) var selectedUUID: String?
+
+    private var background: UIView?
+    private var rail: UIView?
+    private var railScroll: UIScrollView?
+    private var thumbs: [(app: DockAppModel, container: UIView, image: UIImageView)] = []
+    /// Windows this manager minimised itself; restoring those
+    /// directly is safe (they were on stage seconds ago), while
+    /// windows minimised long ago go through bringMultitaskViewToFront
+    /// so the auto-close check still applies.
+    private var stageMinimized = Set<String>()
+    private var requestGeneration = 0
+
+    private static let snapshotRequestNotification =
+        "com.kdt.livecontainer.switcher.snapshot.request"
+    private static let snapshotDoneNotification =
+        "com.kdt.livecontainer.switcher.snapshot.done"
+
+    private override init() {
+        super.init()
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque(),
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                let manager = Unmanaged<LCStageManager>
+                    .fromOpaque(observer).takeUnretainedValue()
+                DispatchQueue.main.async { manager.reloadThumbnails() }
+            },
+            Self.snapshotDoneNotification as CFString,
+            nil,
+            .deliverImmediately)
+    }
+
+    private func keyWindow() -> UIWindow? {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow && $0.windowLevel == .normal }
+            ?? UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .flatMap { $0.windows }
+                .first { $0.windowLevel == .normal }
+    }
+
+    private func decoratedVC(for app: DockAppModel) -> DecoratedAppSceneViewController? {
+        app.view?._viewDelegate() as? DecoratedAppSceneViewController
+    }
+
+    /// Recent-first order, current app first.
+    private func orderedApps(currentUUID: String?) -> [DockAppModel] {
+        let dock = MultitaskDockManager.shared
+        var recentFirst: [DockAppModel] = []
+        var seen = Set<String>()
+        for view in dock.windowHostingView.subviews.reversed()
+        where !view.isHidden && view.alpha > 0.05 {
+            let uuid = (view._viewDelegate() as? DecoratedAppSceneViewController)?.dataUUID
+                ?? dock.apps.first(where: { $0.view === view })?.appUUID
+            guard let uuid, !seen.contains(uuid),
+                  let app = dock.apps.first(where: { $0.appUUID == uuid }) else { continue }
+            seen.insert(uuid)
+            recentFirst.append(app)
+        }
+        for app in dock.apps.reversed() where !seen.contains(app.appUUID) {
+            seen.insert(app.appUUID)
+            recentFirst.append(app)
+        }
+        if let currentUUID,
+           let index = recentFirst.firstIndex(where: { $0.appUUID == currentUUID }),
+           index != 0 {
+            let current = recentFirst.remove(at: index)
+            recentFirst.insert(current, at: 0)
+        }
+        return recentFirst
+    }
+
+    private func centreFrame(in window: UIWindow) -> CGRect {
+        let bounds = window.bounds
+        let width = max(220, bounds.width - 116)
+        let aspect = bounds.width / max(1, bounds.height)
+        let height = width / aspect
+        return CGRect(x: 100, y: window.safeAreaInsets.top + 54,
+                      width: width, height: height)
+    }
+
+    // MARK: - Enter / exit
+
+    @discardableResult
+    func present(currentUUID: String?) -> Bool {
+        guard !isActive else { return true }
+        let dock = MultitaskDockManager.shared
+        let ordered = orderedApps(currentUUID: currentUUID)
+        guard let selected = ordered.first, let window = keyWindow() else { return false }
+
+        isActive = true
+        selectedUUID = selected.appUUID
+        stageMinimized = []
+
+        installBackground(in: window)
+        installRail(in: window)
+        rebuildThumbnails()
+        requestFreshSnapshots()
+
+        // Everyone else goes to the rail (minimised); the selected
+        // window becomes the live centre.
+        for app in ordered where app.appUUID != selected.appUUID {
+            if let vc = decoratedVC(for: app), !(app.view?.isHidden ?? true) {
+                vc.clearStageState()
+                stageMinimized.insert(app.appUUID)
+                vc.minimizeWindow()
+            }
+        }
+        bringToCentre(selected, in: window)
+        return true
+    }
+
+    /// Leaves stage. With restore, the centre window goes back to
+    /// how it was before stage; without, its frame is left as the
+    /// caller (title-bar maximise/minimise/close, desktop toggle)
+    /// is already handling it.
+    func exit(restore: Bool) {
+        guard isActive else { return }
+        isActive = false
+        let selected = selectedUUID.flatMap { uuid in
+            MultitaskDockManager.shared.apps.first { $0.appUUID == uuid }
+        }
+        selectedUUID = nil
+        stageMinimized = []
+        thumbs = []
+
+        let background = self.background
+        let rail = self.rail
+        self.background = nil
+        self.rail = nil
+        self.railScroll = nil
+        UIView.animate(withDuration: 0.25, animations: {
+            background?.alpha = 0
+            rail?.alpha = 0
+            rail?.transform = CGAffineTransform(translationX: -24, y: 0)
+        }, completion: { _ in
+            background?.removeFromSuperview()
+            rail?.removeFromSuperview()
+        })
+
+        if let selected, let vc = decoratedVC(for: selected) {
+            if restore {
+                vc.exitStageRestore()
+            } else {
+                vc.clearStageState()
+            }
+            LCEdgeGestureManager.shared.noteSwitcherSelected(uuid: selected.appUUID)
+        }
+    }
+
+    private func bringToCentre(_ app: DockAppModel, in window: UIWindow) {
+        guard let vc = decoratedVC(for: app) else { return }
+        selectedUUID = app.appUUID
+        vc.stageExitHandler = { [weak self] in
+            // Title-bar maximise/minimise/close on the centre
+            // window leaves stage; the window action itself is
+            // already under way, so no frame restore here.
+            self?.exit(restore: false)
+        }
+        let frame = centreFrame(in: window)
+        let wasHidden = app.view?.isHidden ?? false
+        if wasHidden && !stageMinimized.contains(app.appUUID) {
+            // Minimised long ago: go through the normal restore so
+            // the auto-close check applies, then shrink to centre.
+            _ = MultitaskDockManager.shared.bringMultitaskViewToFront(uuid: app.appUUID)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak self] in
+                guard let self, self.isActive, self.selectedUUID == app.appUUID else { return }
+                vc.enterStage(withFrame: frame)
+            }
+        } else {
+            stageMinimized.remove(app.appUUID)
+            if let view = app.view {
+                view.isHidden = false
+                view.alpha = 1
+                view.transform = .identity
+                view.superview?.bringSubviewToFront(view)
+            }
+            clearMinimizedRecord(for: vc)
+            vc.enterStage(withFrame: frame)
+        }
+        MultitaskDockManager.shared.bringDockToFront()
+        if let rail { window.bringSubviewToFront(rail) }
+    }
+
+    private func clearMinimizedRecord(for vc: DecoratedAppSceneViewController) {
+        guard let bundleId = vc.appSceneVC.bundleId, !bundleId.isEmpty,
+              let defaults = UserDefaults.lcShared() else { return }
+        var minimised = defaults.array(forKey: "LCMinimizedAppBundlePaths") as? [String] ?? []
+        minimised.removeAll { $0 == bundleId }
+        defaults.set(minimised, forKey: "LCMinimizedAppBundlePaths")
+        var stamps = defaults.dictionary(forKey: "LCMinimizedAtTimestamps") ?? [:]
+        stamps.removeValue(forKey: bundleId)
+        defaults.set(stamps, forKey: "LCMinimizedAtTimestamps")
+    }
+
+    // MARK: - Background and rail
+
+    private func installBackground(in window: UIWindow) {
+        let dock = MultitaskDockManager.shared
+        let host = dock.windowHostingView
+        guard let superview = host.superview else { return }
+        let background = UIView(frame: superview.bounds)
+        background.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        let blur = UIVisualEffectView(
+            effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
+        blur.frame = background.bounds
+        blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        background.addSubview(blur)
+        let dim = UIView(frame: background.bounds)
+        dim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        dim.backgroundColor = UIColor.black.withAlphaComponent(0.28)
+        background.addSubview(dim)
+        // Below the guest windows (so the centre window stays live
+        // and visible) but above the home grid; blank taps land
+        // here and leave stage.
+        superview.insertSubview(background, belowSubview: host)
+        let tap = UITapGestureRecognizer(
+            target: self, action: #selector(backgroundTapped))
+        background.addGestureRecognizer(tap)
+        background.alpha = 0
+        UIView.animate(withDuration: 0.3) { background.alpha = 1 }
+        self.background = background
+    }
+
+    @objc private func backgroundTapped() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        exit(restore: true)
+    }
+
+    private func installRail(in window: UIWindow) {
+        let rail = UIView(frame: CGRect(x: 0, y: 0, width: 92,
+                                        height: window.bounds.height))
+        rail.autoresizingMask = [.flexibleHeight]
+        rail.backgroundColor = .clear
+        let scroll = UIScrollView(frame: rail.bounds)
+        scroll.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        scroll.showsVerticalScrollIndicator = false
+        scroll.alwaysBounceVertical = true
+        scroll.delegate = self
+        rail.addSubview(scroll)
+        window.addSubview(rail)
+        window.bringSubviewToFront(rail)
+        rail.alpha = 0
+        rail.transform = CGAffineTransform(translationX: -24, y: 0)
+        UIView.animate(withDuration: 0.34, delay: 0,
+                       usingSpringWithDamping: 0.86,
+                       initialSpringVelocity: 0.4,
+                       options: [.curveEaseOut, .allowUserInteraction]) {
+            rail.alpha = 1
+            rail.transform = .identity
+        }
+        self.rail = rail
+        self.railScroll = scroll
+    }
+
+    private func rebuildThumbnails() {
+        guard let scroll = railScroll, let window = keyWindow() else { return }
+        for thumb in thumbs { thumb.container.removeFromSuperview() }
+        thumbs = []
+        let ordered = orderedApps(currentUUID: selectedUUID)
+            .filter { $0.appUUID != selectedUUID }
+        let aspect = window.bounds.width / max(1, window.bounds.height)
+        let thumbWidth: CGFloat = 64
+        let thumbHeight = thumbWidth / aspect
+        var y = window.safeAreaInsets.top + 54
+        for app in ordered {
+            let container = UIView(frame: CGRect(
+                x: 14, y: y, width: thumbWidth, height: thumbHeight + 22))
+            let image = UIImageView(frame: CGRect(
+                x: 0, y: 0, width: thumbWidth, height: thumbHeight))
+            image.contentMode = .scaleAspectFit
+            image.backgroundColor = UIColor(white: 0.08, alpha: 1)
+            image.layer.cornerRadius = 16
+            image.layer.masksToBounds = true
+            image.layer.borderWidth = 0.5
+            image.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
+            container.addSubview(image)
+
+            let icon = UIImageView(frame: CGRect(
+                x: 4, y: thumbHeight - 26, width: 22, height: 22))
+            icon.contentMode = .scaleAspectFit
+            icon.layer.cornerRadius = 5
+            icon.layer.masksToBounds = true
+            icon.image = loadIcon(for: app)
+            container.addSubview(icon)
+
+            let name = UILabel(frame: CGRect(
+                x: -6, y: thumbHeight + 3, width: thumbWidth + 12, height: 16))
+            name.text = app.appName
+            name.textColor = .white
+            name.font = .systemFont(ofSize: 11, weight: .medium)
+            name.textAlignment = .center
+            name.lineBreakMode = .byTruncatingTail
+            name.layer.shadowColor = UIColor.black.cgColor
+            name.layer.shadowOpacity = 0.6
+            name.layer.shadowRadius = 3
+            name.layer.shadowOffset = .zero
+            container.addSubview(name)
+
+            let close = UIButton(type: .system)
+            close.frame = CGRect(x: thumbWidth - 13, y: -7, width: 26, height: 26)
+            close.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
+            close.tintColor = UIColor.white.withAlphaComponent(0.85)
+            close.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+            close.layer.cornerRadius = 13
+            close.accessibilityLabel = app.appUUID
+            close.addTarget(self, action: #selector(closeTapped(_:)),
+                            for: .touchUpInside)
+            container.addSubview(close)
+
+            let tap = UITapGestureRecognizer(
+                target: self, action: #selector(thumbnailTapped(_:)))
+            container.addGestureRecognizer(tap)
+            container.isUserInteractionEnabled = true
+            scroll.addSubview(container)
+            thumbs.append((app, container, image))
+            y += thumbHeight + 22 + 16
+        }
+        scroll.contentSize = CGSize(
+            width: 92, height: max(window.bounds.height, y + 32))
+        reloadThumbnails()
+    }
+
+    @objc private func thumbnailTapped(_ gesture: UITapGestureRecognizer) {
+        guard isActive, let container = gesture.view,
+              let thumb = thumbs.first(where: { $0.container === container }),
+              let window = keyWindow() else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        // Current centre goes back to the rail; the tapped app
+        // becomes the live centre window.
+        if let currentUUID = selectedUUID,
+           let current = MultitaskDockManager.shared.apps
+               .first(where: { $0.appUUID == currentUUID }),
+           let vc = decoratedVC(for: current) {
+            vc.clearStageState()
+            stageMinimized.insert(currentUUID)
+            vc.minimizeWindow()
+        }
+        bringToCentre(thumb.app, in: window)
+        rebuildThumbnails()
+        requestFreshSnapshots()
+    }
+
+    @objc private func closeTapped(_ button: UIButton) {
+        guard let uuid = button.accessibilityLabel,
+              let app = MultitaskDockManager.shared.apps
+                  .first(where: { $0.appUUID == uuid }) else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        stageMinimized.remove(uuid)
+        MultitaskDockManager.shared.closeWindow(app: app)
+        deleteSnapshot(for: uuid)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+            guard let self, self.isActive else { return }
+            self.rebuildThumbnails()
+        }
+    }
+
+    // MARK: - Snapshots (shared cache with the card switcher)
+
+    private func loadIcon(for app: DockAppModel) -> UIImage? {
+        if let appInfo = app.appInfo {
+            return appInfo.iconIsDarkIcon(false)
+        }
+        return AppInfoProvider.shared
+            .findAppInfo(appName: app.appName, dataUUID: app.appUUID)?
+            .iconIsDarkIcon(false)
+    }
+
+    private func snapshotURL(for uuid: String) -> URL? {
+        guard let group = LCSharedUtils.appGroupPath() else { return nil }
+        let safe = uuid.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+        guard !safe.isEmpty else { return nil }
+        return group
+            .appendingPathComponent("LiveContainer", isDirectory: true)
+            .appendingPathComponent("Library", isDirectory: true)
+            .appendingPathComponent("Caches", isDirectory: true)
+            .appendingPathComponent("SwitcherSnapshots", isDirectory: true)
+            .appendingPathComponent("\(safe).jpg")
+    }
+
+    private func reloadThumbnails() {
+        guard isActive else { return }
+        for thumb in thumbs {
+            if let url = snapshotURL(for: thumb.app.appUUID),
+               let image = UIImage(contentsOfFile: url.path) {
+                thumb.image.image = image
+            } else if thumb.image.image == nil {
+                thumb.image.image = loadIcon(for: thumb.app)
+                thumb.image.contentMode = .center
+            }
+        }
+    }
+
+    private func deleteSnapshot(for uuid: String) {
+        if let url = snapshotURL(for: uuid) {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    private func requestFreshSnapshots() {
+        requestGeneration += 1
+        let generation = requestGeneration
+        if let url = snapshotURL(for: "x") {
+            try? FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+        }
+        CFNotificationCenterPostNotification(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            CFNotificationName(Self.snapshotRequestNotification as CFString),
+            nil, nil, true)
+        for delay in [0.18, 0.45, 0.9] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, self.requestGeneration == generation,
+                      self.isActive else { return }
+                self.reloadThumbnails()
+            }
+        }
+    }
+}

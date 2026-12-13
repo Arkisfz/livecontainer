@@ -996,6 +996,17 @@ import UIKit
         if LCAppSwitcherManager.shared.isVisible {
             LCAppSwitcherManager.shared.dismiss(animated: false)
         }
+        // v31: a desktop swipe on stage first leaves stage and
+        // restores the centre window; the next swipe is the usual
+        // show-desktop toggle.
+        if LCStageManager.shared.isActive {
+            guard Date() >= lockedUntil else { return }
+            lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            log("stage exit via desktop-edge")
+            LCStageManager.shared.exit(restore: true)
+            return
+        }
         // One swipe = one toggle (0.35 s lock).
         guard Date() >= lockedUntil else {
             log("desktop-toggle NO-OP locked")
@@ -1120,16 +1131,37 @@ import UIKit
             LCAppSwitcherManager.shared.dismiss()
             return
         }
-        if dockGestureStyle != "taskbar" {
+        // v31: Stage Manager is a working mode, not an overlay —
+        // the Dock-edge swipe toggles it: enter with the current
+        // window live in the centre, swipe again to leave and
+        // restore it. Checked before the style so changing the
+        // setting mid-stage still exits cleanly.
+        if LCStageManager.shared.isActive {
+            lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            log("stage exit via dock-edge")
+            LCStageManager.shared.exit(restore: true)
+            return
+        }
+        if dockGestureStyle == "stage" {
             lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            log("switcher present style=\(dockGestureStyle) current=\(currentWindowUUID() ?? "nil")")
+            log("stage present current=\(currentWindowUUID() ?? "nil")")
+            if dock.isTaskbarOut {
+                dock.hideDockToSide()
+            }
+            _ = LCStageManager.shared.present(currentUUID: currentWindowUUID())
+            return
+        }
+        if dockGestureStyle == "cards" {
+            lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            log("switcher present style=cards current=\(currentWindowUUID() ?? "nil")")
             if dock.isTaskbarOut {
                 dock.hideDockToSide()
             }
             _ = LCAppSwitcherManager.shared.present(
-                currentUUID: currentWindowUUID(),
-                style: dockGestureStyle == "stage" ? .stage : .cards)
+                currentUUID: currentWindowUUID(), style: .cards)
             return
         }
         // The 隐藏快捷栏 switch is authoritative (v18): when the
@@ -1163,7 +1195,7 @@ import UIKit
         guard #available(iOS 16.0, *) else { return }
         // v28: taps are owned by the card overlay while it is open;
         // a stale guest tap must not collapse anything underneath.
-        guard !LCAppSwitcherManager.shared.isVisible else { return }
+        guard !LCAppSwitcherManager.shared.isVisible, !LCStageManager.shared.isActive else { return }
         let dock = MultitaskDockManager.shared
         guard dock.isTaskbarOut else { return }
         log("dock-dismiss from guest")

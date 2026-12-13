@@ -26,6 +26,19 @@ API_AVAILABLE(ios(16.0))
 // was left minimised longer than the auto-close time.
 - (void)closeWindow;
 - (void)updateVerticalConstraints;
+// Stage Manager (v31): the centre window stays live and operable.
+// enterStageWithFrame shrinks this window to the stage centre rect
+// (un-maximising first when needed); exitStageRestore puts it back
+// the way it was before stage (maximised or its old windowed frame).
+// stageExitHandler fires when the user maximises / minimises /
+// closes this window from its title bar while it is on stage, so
+// the stage rail can be taken down. Programmatic stage swaps clear
+// isOnStage first and do not fire it.
+@property(nonatomic) BOOL isOnStage;
+@property(nonatomic, copy) void (^stageExitHandler)(void);
+- (void)enterStageWithFrame:(CGRect)frame;
+- (void)exitStageRestore;
+- (void)clearStageState;
 @property(nonatomic, copy) void (^pidAvailableHandler)(NSNumber *pid, NSError *error);
 @end
 

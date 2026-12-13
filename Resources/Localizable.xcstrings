@@ -34436,13 +34436,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drag inward from the left edge (finger moves right) to open iPad Stage Manager. Triggers after 30 pt of travel in the lower half of the screen. Recent apps sit in the left rail; tap one to bring it to the centre, tap the centre window to enter it, flick the centre window up to close it, and tap blank space to return to the LiveContainer home."
+            "value": "Drag inward from the left edge (finger moves right) to open iPad Stage Manager. Triggers after 30 pt of travel in the lower half of the screen. Recent apps sit in the left rail and the centre window is live — use it directly. Tap a rail app to swap it into the centre, tap its x to close it, and tap blank space or swipe the edge again to leave Stage Manager and restore the window."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "左边缘向内拖（手指右移）打开 iPad 台前调度，在屏幕下半部滑动 30pt 后触发。最近应用在左侧栏，点左侧应用把它换到中间，点中间窗口进入应用，快速上滑中间窗口关闭应用，点空白处回到 LiveContainer 主页。"
+            "value": "左边缘向内拖（手指右移）打开 iPad 台前调度，在屏幕下半部滑动 30pt 后触发。最近应用在左侧栏，中间窗口是活的，可以直接操作。点左侧应用把它换到中间，点它右上角的 x 关闭；点空白处或再从边缘滑一次，退出台前调度并恢复窗口。"
           }
         }
       }
@@ -34453,13 +34453,64 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drag inward from the right edge (finger moves left) to open iPad Stage Manager. Triggers after 30 pt of travel in the lower half of the screen. Recent apps sit in the left rail; tap one to bring it to the centre, tap the centre window to enter it, flick the centre window up to close it, and tap blank space to return to the LiveContainer home."
+            "value": "Drag inward from the right edge (finger moves left) to open iPad Stage Manager. Triggers after 30 pt of travel in the lower half of the screen. Recent apps sit in the left rail and the centre window is live — use it directly. Tap a rail app to swap it into the centre, tap its x to close it, and tap blank space or swipe the edge again to leave Stage Manager and restore the window."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "右边缘向内拖（手指左移）打开 iPad 台前调度，在屏幕下半部滑动 30pt 后触发。最近应用在左侧栏，点左侧应用把它换到中间，点中间窗口进入应用，快速上滑中间窗口关闭应用，点空白处回到 LiveContainer 主页。"
+            "value": "右边缘向内拖（手指左移）打开 iPad 台前调度，在屏幕下半部滑动 30pt 后触发。最近应用在左侧栏，中间窗口是活的，可以直接操作。点左侧应用把它换到中间，点它右上角的 x 关闭；点空白处或再从边缘滑一次，退出台前调度并恢复窗口。"
+          }
+        }
+      }
+    },
+    "lc.appList.signingJump": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Signing App"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "签名跳转"
+          }
+        }
+      }
+    },
+    "lc.appList.sortSettings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort Settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排序设置"
+          }
+        }
+      }
+    },
+    "lc.appList.gnoixNotFound": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gnoix is not installed, so it cannot be opened."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有安装 Gnoix，无法跳转。"
           }
         }
       }

@@ -36,7 +36,7 @@ struct LCAppSettingsPage: View {
     // per-app switch lives in each app's own settings page).
     @AppStorage("LCKeepAliveEnabled", store: LCUtils.appGroupUserDefault) var keepAliveEnabled = false
     // Signing app opened by the top-left button (Seal by default).
-    @AppStorage("LCSigningApp", store: LCUtils.appGroupUserDefault) var signingApp: SigningAppChoice = .seal
+    @AppStorage("LCSigningApp", store: LCUtils.appGroupUserDefault) var signingApp: SigningAppChoice = .gnoix
     // Keychain bridge: guest apps share LiveContainer's keychain group.
     @AppStorage("LCKeychainBridgeEnabled", store: LCUtils.appGroupUserDefault) var keychainBridgeEnabled = true
     // Guest-app notification forwarding (TweakLoader Notification hook).

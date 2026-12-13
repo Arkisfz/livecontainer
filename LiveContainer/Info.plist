@@ -73,6 +73,8 @@
 	<string>public.app-category.education</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
+		<string>gnoix</string>
+		<string>seal</string>
 		<string>sidekite</string>
 		<string>sidestore</string>
 		<string>sideinstaller</string>

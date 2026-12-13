@@ -544,10 +544,12 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
         let translation = gesture.translation(in: container)
 
         switch gesture.state {
+        case .began:
+            // Lock the scroll view the moment a card drag begins:
+            // letting both move is the "ghost swipe" Zoe saw —
+            // the whole page bounces while the card also travels.
+            scrollView?.isScrollEnabled = false
         case .changed:
-            if translation.y < -8 {
-                scrollView?.isScrollEnabled = false
-            }
             let dy = min(0, translation.y)
             container.transform = CGAffineTransform(translationX: 0, y: dy)
             container.alpha = max(0.15, 1 + dy / 420)
@@ -595,7 +597,13 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        true
+        // A card drag and the scroll view must never run together
+        // (ghost swipe); taps may coexist with either.
+        if gestureRecognizer is UIPanGestureRecognizer,
+           otherGestureRecognizer is UIPanGestureRecognizer {
+            return false
+        }
+        return true
     }
 
     private func select(_ app: DockAppModel) {
