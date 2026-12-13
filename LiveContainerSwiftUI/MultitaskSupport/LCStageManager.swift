@@ -298,13 +298,45 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         // Only a swipe starting at the physical screen edge
         // counts (Zoe, v36) — the centre window's own edge is
         // the guest app's back gesture, never ours.
-        let startX = gesture.location(in: nil).x - t.x
-        guard startX <= 44 else { return }
+        let start = CGPoint(x: gesture.location(in: nil).x - t.x,
+                            y: gesture.location(in: nil).y - t.y)
+        // Swipe up from the blank below the centre window closes
+        // the centre app (Zoe, v36); next rail app takes centre,
+        // or stage exits when nothing is left.
+        if let window = keyWindow(),
+           start.y > centreFrame(in: window).maxY,
+           t.y < -40, abs(t.y) > abs(t.x) * 1.5 {
+            gesture.state = .cancelled
+            closeCentre()
+            return
+        }
+        guard start.x <= 44 else { return }
         guard t.x > 40, abs(t.x) > abs(t.y) * 1.5 else { return }
         gesture.state = .cancelled
         let selected = selectedUUID
         exit(restore: false)
         LCEdgeGestureManager.shared.showDesktopFromSwitcher(currentUUID: selected)
+    }
+
+    private func closeCentre() {
+        guard let uuid = selectedUUID,
+              let app = MultitaskDockManager.shared.apps
+                .first(where: { $0.appUUID == uuid }) else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        stageMinimized.remove(uuid)
+        MultitaskDockManager.shared.closeWindow(app: app)
+        deleteSnapshot(for: uuid)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+            guard let self, self.isActive, let window = self.keyWindow() else { return }
+            if let next = self.orderedApps(currentUUID: nil)
+                .first(where: { $0.appUUID != uuid }) {
+                self.bringToCentre(next, in: window)
+                self.rebuildThumbnails()
+                self.requestFreshSnapshots()
+            } else {
+                self.exit(restore: false)
+            }
+        }
     }
 
     @objc private func backgroundTapped() {
