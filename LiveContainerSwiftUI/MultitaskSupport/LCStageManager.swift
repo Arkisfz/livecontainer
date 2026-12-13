@@ -6,10 +6,10 @@
 //
 //  Unlike the system-card switcher (snapshots in an overlay), the
 //  centre window here is the real guest window, shrunk to the
-//  stage rect and still playing (v32: live preview, not operable
-//  — a transparent shield takes the touches, tap = fullscreen,
-//  swipe up = leave stage; operable centre made swipes land in
-//  the guest app and felt janky, Zoe's call).
+//  stage rect and fully operable (v33: the window bar stays on
+//  the centre window — top or bottom per the 底部窗口栏 setting
+//  — so minimise / maximise / close are one tap away and exit
+//  never fights the guest app for swipes).
 //  Recent apps stack down a rail on the left as snapshot
 //  thumbnails; tapping one swaps it into the centre live.
 //  Tapping the blank background, or the Dock-edge swipe again,
@@ -30,7 +30,6 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     private(set) var selectedUUID: String?
 
     private var background: UIView?
-    private var shield: UIView?
     private var rail: UIView?
     private var railScroll: UIScrollView?
     private var thumbs: [(app: DockAppModel, container: UIView, image: UIImageView)] = []
@@ -127,7 +126,6 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         stageMinimized = []
 
         installBackground(in: window)
-        installShield(in: window)
         installRail(in: window)
         rebuildThumbnails()
         requestFreshSnapshots()
@@ -160,10 +158,8 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         thumbs = []
 
         let background = self.background
-        let shield = self.shield
         let rail = self.rail
         self.background = nil
-        self.shield = nil
         self.rail = nil
         self.railScroll = nil
         UIView.animate(withDuration: 0.25, animations: {
@@ -172,7 +168,6 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             rail?.transform = CGAffineTransform(translationX: -24, y: 0)
         }, completion: { _ in
             background?.removeFromSuperview()
-            shield?.removeFromSuperview()
             rail?.removeFromSuperview()
         })
 
@@ -216,10 +211,6 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             clearMinimizedRecord(for: vc)
             vc.enterStage(withFrame: frame)
         }
-        if let shield {
-            shield.frame = centreFrame(in: window)
-            window.bringSubviewToFront(shield)
-        }
         MultitaskDockManager.shared.bringDockToFront()
         if let rail { window.bringSubviewToFront(rail) }
     }
@@ -262,58 +253,6 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         background.alpha = 0
         UIView.animate(withDuration: 0.3) { background.alpha = 1 }
         self.background = background
-    }
-
-    /// Transparent touch shield over the live centre window:
-    /// playback keeps running underneath, taps/swipes land here.
-    private func installShield(in window: UIWindow) {
-        let shield = UIView(frame: centreFrame(in: window))
-        shield.backgroundColor = .clear
-        let tap = UITapGestureRecognizer(
-            target: self, action: #selector(shieldTapped))
-        shield.addGestureRecognizer(tap)
-        let pan = UIPanGestureRecognizer(
-            target: self, action: #selector(shieldPanned(_:)))
-        shield.addGestureRecognizer(pan)
-        window.addSubview(shield)
-        self.shield = shield
-    }
-
-    @objc private func shieldTapped() {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        exit(restore: true)
-    }
-
-    @objc private func shieldPanned(_ gesture: UIPanGestureRecognizer) {
-        guard let shield else { return }
-        let translation = gesture.translation(in: shield)
-        let centreView = selectedUUID.flatMap { uuid in
-            MultitaskDockManager.shared.apps.first { $0.appUUID == uuid }?.view
-        }
-        switch gesture.state {
-        case .changed:
-            let dy = min(0, translation.y)
-            centreView?.transform = CGAffineTransform(translationX: 0, y: dy)
-            centreView?.alpha = max(0.3, 1 + dy / 500)
-        case .ended, .cancelled, .failed:
-            let velocity = gesture.velocity(in: shield)
-            if translation.y < -90 || velocity.y < -600 {
-                centreView?.transform = .identity
-                centreView?.alpha = 1
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                exit(restore: true)
-            } else {
-                UIView.animate(withDuration: 0.28, delay: 0,
-                               usingSpringWithDamping: 0.85,
-                               initialSpringVelocity: 0.3,
-                               options: [.curveEaseOut, .allowUserInteraction]) {
-                    centreView?.transform = .identity
-                    centreView?.alpha = 1
-                }
-            }
-        default:
-            break
-        }
     }
 
     @objc private func backgroundTapped() {

@@ -274,12 +274,14 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                                     Task { await onOpenWebViewTapped() }
                                 })
                                 Divider()
-                                // v31/v32: signing-app jump lives
-                                // here now. Tapping the row jumps
-                                // straight to the signer that signed
-                                // LiveContainer (remembered choice,
-                                // Gnoix by default); only the small
-                                // arrow opens the picker.
+                                // v33: two rows — tap jumps straight
+                                // to the remembered signer; only the
+                                // second row opens the picker. (A
+                                // submenu primary action still opened
+                                // the picker on device.)
+                                Button("\("lc.appList.signingJump".loc) · \(signingApp.displayName)", systemImage: "signature", action: {
+                                    openSigningApp(signingApp)
+                                })
                                 Menu {
                                     ForEach(SigningAppChoice.allCases, id: \.self) { choice in
                                         Button(choice.displayName, systemImage: "signature", action: {
@@ -288,6 +290,9 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                                         })
                                     }
                                 } label: {
+                                    Label("lc.appList.changeSigningApp".loc, systemImage: "arrow.triangle.2.circlepath")
+                                }
+                            } label: {
                                     Label("\("lc.appList.signingJump".loc) · \(signingApp.displayName)", systemImage: "signature")
                                 } primaryAction: {
                                     openSigningApp(signingApp)

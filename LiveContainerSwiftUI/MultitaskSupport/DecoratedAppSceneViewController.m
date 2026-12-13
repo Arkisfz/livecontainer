@@ -534,6 +534,10 @@
         };
         CGRect maxFrame = UIEdgeInsetsInsetRect(self.view.window.frame, self.view.window.safeAreaInsets);
         CGRect newFrame = CGRectMake(self.originalFrame.origin.x * maxFrame.size.width, self.originalFrame.origin.y * maxFrame.size.height, self.originalFrame.size.width, self.originalFrame.size.height);
+        // Flip synchronously: anything reading isMaximized during
+        // the shrink (stage entry, title-bar refresh) must already
+        // see windowed, not fullscreen.
+        self.isMaximized = NO;
         [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
             self.view.frame = newFrame;
             self.view.layer.borderWidth = 1;
@@ -543,7 +547,6 @@
             
             [self.view layoutIfNeeded];
         } completion:^(BOOL finished) {
-            self.isMaximized = NO;
             // 最大化时收起快捷栏: expand the Dock again (only when
             // no other window is still maximised), and re-apply the
             // scale policy for the restored frame.
@@ -847,15 +850,23 @@
         // state is read LIVE here (isTaskbarOut), and the Dock
         // re-runs this method via refreshWindowTitleBars whenever
         // it opens or closes — no snapshot, no notification.
-        // v32: stage centre is a live preview (tap = fullscreen),
-        // so no title bar while on stage.
-        BOOL hideWindowBar = self.isOnStage || (self.isMaximized && !MultitaskDockManager.shared.isTaskbarOut);
+        // v33: stage centre keeps its window bar (top or bottom
+        // per LCMultitaskBottomWindowBar) so minimise / maximise /
+        // close are always reachable while operating it.
+        BOOL hideWindowBar = !self.isOnStage && self.isMaximized && !MultitaskDockManager.shared.isTaskbarOut;
+        // Resize triangle: windowed/stage only. Fullscreen it sat
+        // in the thumb corner and ate touches (Zoe, v33).
+        self.resizeHandle.alpha = self.isMaximized ? 0 : 1;
+        self.resizeHandle.userInteractionEnabled = !self.isMaximized;
         CGFloat navBarHeight = hideWindowBar ? 0 : 44;
         self.navigationBar.alpha = hideWindowBar ? 0 : 1;
         self.navigationBar.hidden = hideWindowBar;
         
-        // Update safe area insets
-        if(self.isMaximized) {
+        // Update safe area insets. Never while entering stage:
+        // isMaximized flips in the shrink animation completion,
+        // and re-applying the maximised frame here snapped the
+        // stage window back to fullscreen (Zoe, v33).
+        if(self.isMaximized && !self.isOnStage) {
             self.appSceneVC.shouldSkipDebounceOnce = YES;
             __weak typeof(self) weakSelf = self;
             [self.appSceneVC updateSettingsWithBlock:^(UIMutableApplicationSceneSettings *settings) {
