@@ -222,8 +222,11 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             // the auto-close check applies, kept invisible, then
             // placed at centre and faded in.
             app.view?.alpha = 0
+            app.view?.frame = frame
             _ = MultitaskDockManager.shared.bringMultitaskViewToFront(uuid: app.appUUID)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak self] in
+            app.view?.frame = frame
+            // v38: was 0.36 s of empty stage then a pop (Zoe flash).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
                 guard let self, self.isActive, self.selectedUUID == app.appUUID else { return }
                 app.view?.frame = frame
                 vc.enterStage(withFrame: frame)
