@@ -269,7 +269,12 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
         shadowView.addSubview(cardView)
 
         let imageView = UIImageView()
-        imageView.contentMode = .scaleAspectFill
+        // Fit, never fill: the whole guest window stays visible.
+        // Card frames use the screen aspect below, so a full-screen
+        // snapshot fills the card with no letterbox bars; a smaller
+        // windowed snapshot letterboxes instead of being cropped.
+        imageView.contentMode = .scaleAspectFit
+        imageView.backgroundColor = UIColor(white: 0.08, alpha: 1)
         imageView.clipsToBounds = true
         imageView.backgroundColor = UIColor(white: 0.10, alpha: 1)
         cardView.addSubview(imageView)
@@ -337,6 +342,15 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
             .iconIsDarkIcon(false)
     }
 
+    /// Guest snapshots are full-screen windows, so cards use the
+    /// screen's own aspect ratio. The old fixed heights (rail
+    /// 64x92, centre x1.78) were much wider than the snapshot and
+    /// aspect-fill cropped the sides of every small window.
+    private var snapshotAspect: CGFloat {
+        guard let overlay, overlay.bounds.height > 0 else { return 0.46 }
+        return overlay.bounds.width / overlay.bounds.height
+    }
+
     private var cardWidth: CGFloat {
         guard let overlay else { return 300 }
         if style == .stage {
@@ -348,11 +362,7 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
     }
 
     private var cardHeight: CGFloat {
-        guard let overlay else { return 600 }
-        if style == .stage {
-            return min(overlay.bounds.height * 0.62, cardWidth * 1.78)
-        }
-        return min(overlay.bounds.height * 0.68, cardWidth * 2.02)
+        cardWidth / snapshotAspect
     }
 
     private let cardSpacing: CGFloat = 18
@@ -372,8 +382,8 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
             // the centre card enters that app.
             let mainIndex = cards.firstIndex(where: { $0.app.appUUID == selectedUUID }) ?? 0
             let railWidth: CGFloat = 64
-            let railHeight: CGFloat = 92
-            let railSpacing: CGFloat = 18
+            let railHeight = railWidth / snapshotAspect
+            let railSpacing: CGFloat = 16
             var railY = top + 28
             var contentBottom = top + 28 + headerHeight + height
             for (index, card) in cards.enumerated() {
