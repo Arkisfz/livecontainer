@@ -39,6 +39,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     /// so the auto-close check still applies.
     private var stageMinimized = Set<String>()
     private var requestGeneration = 0
+    private var lastSwapAt = Date.distantPast
 
     private static let snapshotRequestNotification =
         "com.kdt.livecontainer.switcher.snapshot.request"
@@ -444,6 +445,11 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         guard isActive, let container = gesture.view,
               let thumb = thumbs.first(where: { $0.container === container }),
               let window = keyWindow() else { return }
+        // v38: rapid taps overlapped ghost animations and flashed
+        // a big window (Zoe) — one swap per 0.35 s, kill old ghost.
+        guard Date().timeIntervalSince(lastSwapAt) > 0.35 else { return }
+        lastSwapAt = Date()
+        window.viewWithTag(9871)?.removeFromSuperview()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         // v37 swap continuity (Zoe: switching felt unnatural):
         // the tapped thumbnail visually expands into the centre
@@ -451,6 +457,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         let thumbFrame = thumb.image.convert(thumb.image.bounds, to: window)
         let centre = centreFrame(in: window)
         let ghost = UIImageView(frame: thumbFrame)
+        ghost.tag = 9871
         ghost.image = thumb.image.image
         ghost.contentMode = .scaleAspectFill
         ghost.clipsToBounds = true
