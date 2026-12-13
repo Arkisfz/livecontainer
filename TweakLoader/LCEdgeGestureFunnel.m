@@ -365,6 +365,10 @@ static void LCEdgeJudgeEnded(CGPoint start, CGPoint end, CGFloat width, CGFloat 
 static void LCEdgeFunnelTouchBegan(UITouch *touch, UIEvent *event) {
     if (trackedTouch != nil) return;
     if (!LCEdgeMasterEnabled()) return;
+    // v36: on stage the centre window is operable — swipes on it
+    // belong to the guest app, never to edge gestures (Zoe).
+    // Leaving stage is rail/background swipe or blank tap (host).
+    if ([LCEdgeSharedDefaults() boolForKey:@"LCStageActive"]) return;
     if (!LCEdgeIsVirtualWindowMode()) return;
     UIWindow *window = touch.window;
     if (!window) window = [UIApplication sharedApplication].keyWindow;

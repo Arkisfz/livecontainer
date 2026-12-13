@@ -122,6 +122,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         guard let selected = ordered.first, let window = keyWindow() else { return false }
 
         isActive = true
+        LCUtils.appGroupUserDefault.set(true, forKey: "LCStageActive")
         selectedUUID = selected.appUUID
         stageMinimized = []
 
@@ -150,6 +151,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     func exit(restore: Bool) {
         guard isActive else { return }
         isActive = false
+        LCUtils.appGroupUserDefault.set(false, forKey: "LCStageActive")
         let selected = selectedUUID.flatMap { uuid in
             MultitaskDockManager.shared.apps.first { $0.appUUID == uuid }
         }
@@ -280,9 +282,24 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         let tap = UITapGestureRecognizer(
             target: self, action: #selector(backgroundTapped))
         background.addGestureRecognizer(tap)
+        background.addGestureRecognizer(UIPanGestureRecognizer(
+            target: self, action: #selector(stagePanned(_:))))
         background.alpha = 0
         UIView.animate(withDuration: 0.3) { background.alpha = 1 }
         self.background = background
+    }
+
+    /// v36: swipe on the rail or blank background (never the
+    /// centre window) shows the desktop — same direction that
+    /// opened stage. Centre-window swipes belong to the app.
+    @objc private func stagePanned(_ gesture: UIPanGestureRecognizer) {
+        guard isActive, gesture.state == .changed else { return }
+        let t = gesture.translation(in: gesture.view)
+        guard t.x > 40, abs(t.x) > abs(t.y) * 1.5 else { return }
+        gesture.state = .cancelled
+        let selected = selectedUUID
+        exit(restore: false)
+        LCEdgeGestureManager.shared.showDesktopFromSwitcher(currentUUID: selected)
     }
 
     @objc private func backgroundTapped() {
@@ -301,6 +318,8 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         scroll.alwaysBounceVertical = true
         scroll.delegate = self
         rail.addSubview(scroll)
+        rail.addGestureRecognizer(UIPanGestureRecognizer(
+            target: self, action: #selector(stagePanned(_:))))
         window.addSubview(rail)
         window.bringSubviewToFront(rail)
         rail.alpha = 0
