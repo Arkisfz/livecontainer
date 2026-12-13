@@ -34518,8 +34518,18 @@
     "lc.appList.changeSigningApp": {
       "extractionState": "manual",
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Change Signing App" } },
-        "zh-Hans": { "stringUnit": { "state": "translated", "value": "更换签名工具" } }
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change Signing App"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更换签名工具"
+          }
+        }
       }
     },
     "lc.gesture.switchApp": {
@@ -34857,6 +34867,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "未检测到 Seal，请安装 Seal 后再试。"
+          }
+        }
+      }
+    },
+    "lc.settings.stageShowWindowBar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Window Bar on Stage"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "台前调度显示窗口栏"
           }
         }
       }

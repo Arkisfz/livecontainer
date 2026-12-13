@@ -860,10 +860,11 @@
         // v36: stage centre has no window bar — gestures cover
         // it all (blank tap fullscreen, edge swipe desktop,
         // swipe-up below closes; Zoe). Windowed mode keeps it.
-        BOOL hideWindowBar = self.isOnStage || (self.isMaximized && !MultitaskDockManager.shared.isTaskbarOut);
+        BOOL stageBar = [NSUserDefaults.lcSharedDefaults boolForKey:@"LCStageShowWindowBar"];
+        BOOL hideWindowBar = (self.isOnStage && !stageBar) || (self.isMaximized && !self.isOnStage && !MultitaskDockManager.shared.isTaskbarOut);
         // Resize triangle: windowed only, not fullscreen/stage.
-        self.resizeHandle.alpha = (self.isMaximized || self.isOnStage) ? 0 : 1;
-        self.resizeHandle.userInteractionEnabled = !self.isMaximized && !self.isOnStage;
+        self.resizeHandle.alpha = (self.isMaximized || (self.isOnStage && !stageBar)) ? 0 : 1;
+        self.resizeHandle.userInteractionEnabled = !self.isMaximized && !(self.isOnStage && !stageBar);
         CGFloat navBarHeight = hideWindowBar ? 0 : 44;
         self.navigationBar.alpha = hideWindowBar ? 0 : 1;
         self.navigationBar.hidden = hideWindowBar;

@@ -28,6 +28,7 @@ struct LCMultitaskSettingView: View {
     @AppStorage("LCLaunchInMultitaskMode") var launchInMultitaskMode = true
     @AppStorage("LCLaunchMultitaskMaximized") var launchMultitaskMaximized = true
     @AppStorage("LCMultitaskBottomWindowBar", store: LCUtils.appGroupUserDefault) var bottomWindowBar = false
+    @AppStorage("LCStageShowWindowBar", store: LCUtils.appGroupUserDefault) var stageShowWindowBar = false
     @AppStorage("LCAutoEndPiP", store: LCUtils.appGroupUserDefault) var autoEndPiP = false
     @AppStorage("LCSkipTerminatedScreen", store: LCUtils.appGroupUserDefault) var skipTerminatedScreen = false
     @AppStorage("LCRestartTerminatedApp", store: LCUtils.appGroupUserDefault) var restartTerminatedApp = false
@@ -97,6 +98,7 @@ struct LCMultitaskSettingView: View {
                        "lc.settings.skipTerminatedScreen".loc,
                        "lc.settings.restartTerminatedApp".loc,
                        "lc.settings.bottomWindowBar".loc,
+                       "lc.settings.stageShowWindowBar".loc,
                        "lc.multitask.collapseDockWhenMaximized".loc,
                        "lc.settings.redirectURLToHost".loc]) {
             SettingsCard {
@@ -159,6 +161,11 @@ struct LCMultitaskSettingView: View {
                     if matchesTitle("lc.settings.bottomWindowBar".loc) {
                         toggleRow("lc.settings.bottomWindowBar".loc,
                                   icon: "rectangle", color: .gray, isOn: $bottomWindowBar)
+                        SettingsRowDivider()
+                    }
+                    if matchesTitle("lc.settings.stageShowWindowBar".loc) {
+                        toggleRow("lc.settings.stageShowWindowBar".loc,
+                                  icon: "rectangle.3.group", color: .gray, isOn: $stageShowWindowBar)
                         SettingsRowDivider()
                     }
                     if matchesTitle("lc.multitask.collapseDockWhenMaximized".loc) {
