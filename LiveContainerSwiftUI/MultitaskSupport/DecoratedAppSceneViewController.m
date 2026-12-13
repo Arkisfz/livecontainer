@@ -643,8 +643,9 @@
     // its pre-stage maximised state (it was centre/minimised
     // before); with 默认最大化 on, leaving stage still means
     // fullscreen, not stranded as a small window (Zoe, v34).
-    BOOL restoreMaximized = self.stageWasMaximized
-        || [NSUserDefaults.lcSharedDefaults boolForKey:@"LCLaunchMultitaskMaximized"];
+    BOOL launchMaximized = [NSUserDefaults.lcUserDefaults objectForKey:@"LCLaunchMultitaskMaximized"] == nil
+        ? YES : [NSUserDefaults.lcUserDefaults boolForKey:@"LCLaunchMultitaskMaximized"];
+    BOOL restoreMaximized = self.stageWasMaximized || launchMaximized;
     if (restoreMaximized) {
         if (!self.isMaximized) {
             // Expand back to fullscreen; originalFrame becomes the
