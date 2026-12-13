@@ -996,15 +996,16 @@ import UIKit
         if LCAppSwitcherManager.shared.isVisible {
             LCAppSwitcherManager.shared.dismiss(animated: false)
         }
-        // v31: a desktop swipe on stage first leaves stage and
-        // restores the centre window; the next swipe is the usual
-        // show-desktop toggle.
+        // v35: on stage, the same swipe that opened it goes
+        // straight to the desktop (native toggle logic, Zoe).
+        // Blank tap / maximise button still restore fullscreen.
         if LCStageManager.shared.isActive {
             guard Date() >= lockedUntil else { return }
             lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            log("stage exit via desktop-edge")
-            LCStageManager.shared.exit(restore: true)
+            log("stage show-desktop via desktop-edge")
+            let selected = LCStageManager.shared.selectedUUID
+            LCStageManager.shared.exit(restore: false)
+            showDesktopFromSwitcher(currentUUID: selected)
             return
         }
         // One swipe = one toggle (0.35 s lock).
@@ -1131,16 +1132,16 @@ import UIKit
             LCAppSwitcherManager.shared.dismiss()
             return
         }
-        // v31: Stage Manager is a working mode, not an overlay —
-        // the Dock-edge swipe toggles it: enter with the current
-        // window live in the centre, swipe again to leave and
-        // restore it. Checked before the style so changing the
-        // setting mid-stage still exits cleanly.
+        // v35: Stage Manager toggles like native: swipe opens
+        // it, the same swipe again goes to the desktop. Checked
+        // before the style so changing the setting mid-stage
+        // still exits cleanly.
         if LCStageManager.shared.isActive {
             lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            log("stage exit via dock-edge")
-            LCStageManager.shared.exit(restore: true)
+            log("stage show-desktop via dock-edge")
+            let selected = LCStageManager.shared.selectedUUID
+            LCStageManager.shared.exit(restore: false)
+            showDesktopFromSwitcher(currentUUID: selected)
             return
         }
         if dockGestureStyle == "stage" {
