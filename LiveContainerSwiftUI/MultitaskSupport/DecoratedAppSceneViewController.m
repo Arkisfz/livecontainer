@@ -339,7 +339,7 @@
 // and restore), so the whole interface scales into the window.
 - (void)applyInitialScaleRatio {
     CGFloat ratio;
-    if ([self multitaskBoolSetting:@"LCAdaptiveWindowScale" defaultValue:NO]) {
+    if ([self multitaskBoolSetting:@"LCAdaptiveWindowScale" defaultValue:YES]) {
         ratio = [self adaptiveScaleRatio];
     } else {
         double percent = [self multitaskDoubleSetting:@"LCDefaultWindowScale" defaultValue:100];
@@ -386,7 +386,7 @@
 // means recompute the ratio from the frame; adaptive off means the
 // default scale already applied at creation stays.
 - (void)applyScalePolicyForCurrentFrame {
-    if ([self multitaskBoolSetting:@"LCAdaptiveWindowScale" defaultValue:NO]) {
+    if ([self multitaskBoolSetting:@"LCAdaptiveWindowScale" defaultValue:YES]) {
         [self applyAdaptiveScaleRatio];
     }
 }

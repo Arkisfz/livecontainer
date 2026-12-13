@@ -56,11 +56,11 @@ struct LCMultitaskGestureView: View {
     // switch + threshold, shared with the App Settings page). The
     // old previous/next cycle is gone.
     @AppStorage("LCEdgeSwipeEnabled") var switchAppEnabled = true
-    @AppStorage("LCEdgeSwipeThreshold") var switchAppThreshold: Double = 80
+    @AppStorage("LCEdgeSwipeThreshold") var switchAppThreshold: Double = 40
 
     // Vertical trigger band for ALL edge gestures (shared setting;
     // the 20 pt edge-origin zone itself is fixed, not a setting).
-    @AppStorage("LCEdgeSwipeVerticalZone") var triggerZone = "middle"
+    @AppStorage("LCEdgeSwipeVerticalZone") var triggerZone = "lower"
 
     // Dock-edge presentation (v28): system-style cards by default,
     // original taskbar still selectable. Read live by
@@ -235,6 +235,7 @@ struct LCMultitaskGestureView: View {
         if matchesAny(["lc.gesture.appPanel".loc,
                        "lc.gesture.appPanelStyle".loc,
                        "lc.gesture.appPanelStyleCards".loc,
+                       "lc.gesture.appPanelStyleIPad".loc,
                        "lc.gesture.appPanelStyleTaskbar".loc]) {
             SettingsSectionHeader(text: "lc.gesture.appPanel".loc)
             SettingsCard {
@@ -244,6 +245,7 @@ struct LCMultitaskGestureView: View {
                     Spacer()
                     Picker(selection: $dockGestureStyle) {
                         Text("lc.gesture.appPanelStyleCards".loc).tag("cards")
+                        Text("lc.gesture.appPanelStyleIPad".loc).tag("stage")
                         Text("lc.gesture.appPanelStyleTaskbar".loc).tag("taskbar")
                     } label: {
                         EmptyView()
@@ -257,6 +259,10 @@ struct LCMultitaskGestureView: View {
                 ? (leftHanded
                     ? "lc.gesture.appPanelCardsDescLeft".loc
                     : "lc.gesture.appPanelCardsDesc".loc)
+                : dockGestureStyle == "stage"
+                ? (leftHanded
+                    ? "lc.gesture.appPanelIPadDescLeft".loc
+                    : "lc.gesture.appPanelIPadDesc".loc)
                 : (leftHanded
                     ? "lc.gesture.appPanelDescLeft".loc
                     : "lc.gesture.appPanelDesc".loc))

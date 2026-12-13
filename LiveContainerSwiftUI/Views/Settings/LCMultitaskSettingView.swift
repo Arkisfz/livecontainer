@@ -25,32 +25,32 @@ import SwiftUI
 
 struct LCMultitaskSettingView: View {
     @AppStorage("LCMultitaskMode", store: LCUtils.appGroupUserDefault) var multitaskMode: MultitaskMode = .virtualWindow
-    @AppStorage("LCLaunchInMultitaskMode") var launchInMultitaskMode = false
+    @AppStorage("LCLaunchInMultitaskMode") var launchInMultitaskMode = true
     @AppStorage("LCLaunchMultitaskMaximized") var launchMultitaskMaximized = true
     @AppStorage("LCMultitaskBottomWindowBar", store: LCUtils.appGroupUserDefault) var bottomWindowBar = false
     @AppStorage("LCAutoEndPiP", store: LCUtils.appGroupUserDefault) var autoEndPiP = false
     @AppStorage("LCSkipTerminatedScreen", store: LCUtils.appGroupUserDefault) var skipTerminatedScreen = false
     @AppStorage("LCRestartTerminatedApp", store: LCUtils.appGroupUserDefault) var restartTerminatedApp = false
     @AppStorage("LCMaxOneAppOnStage", store: LCUtils.appGroupUserDefault) var onlyOneAppOnStage = false
-    @AppStorage("LCDockWidth", store: LCUtils.appGroupUserDefault) var dockWidth: Double = 80
-    // Taskbar width (v14, E): slim default 80 pt, adjustable 64-120 pt.
-    @AppStorage("LCTaskbarWidth", store: LCUtils.appGroupUserDefault) var taskbarWidth: Double = 80
+    @AppStorage("LCDockWidth", store: LCUtils.appGroupUserDefault) var dockWidth: Double = 20
+    // Taskbar width (v14, E): Zoe's default 64 pt, adjustable 64-120 pt.
+    @AppStorage("LCTaskbarWidth", store: LCUtils.appGroupUserDefault) var taskbarWidth: Double = 64
     @AppStorage("LCRedirectURLToHost", store: LCUtils.appGroupUserDefault) var redirectURLToHost = false
 
     // Minimised apps are not kept alive while this is on (v2).
-    @AppStorage("LCMinimizePowerSaving", store: LCUtils.appGroupUserDefault) var minimizePowerSaving = false
+    @AppStorage("LCMinimizePowerSaving", store: LCUtils.appGroupUserDefault) var minimizePowerSaving = true
 
     // New in this build (defaults follow the enhanced build's page).
     // Collapse the dock / hide the dock / remember window position /
     // window scale only store a setting for now; see the header note.
     @AppStorage("LCMaximizeCollapseDock", store: LCUtils.appGroupUserDefault) var collapseDockWhenMaximized = true
-    @AppStorage("LCHideDock", store: LCUtils.appGroupUserDefault) var hideDock = true
+    @AppStorage("LCHideDock", store: LCUtils.appGroupUserDefault) var hideDock = false
     @AppStorage("LCRememberWindowPosition", store: LCUtils.appGroupUserDefault) var rememberWindowPosition = true
-    @AppStorage("LCAdaptiveWindowScale", store: LCUtils.appGroupUserDefault) var adaptiveScale = false
+    @AppStorage("LCAdaptiveWindowScale", store: LCUtils.appGroupUserDefault) var adaptiveScale = true
     @AppStorage("LCDefaultWindowScale", store: LCUtils.appGroupUserDefault) var defaultScale: Double = 100
     // Minimise auto-close: wired (see MultitaskDockManager).
     @AppStorage("LCMinAutoCloseEnabled", store: LCUtils.appGroupUserDefault) var autoCloseEnabled = true
-    @AppStorage("LCMinAutoCloseMinutes", store: LCUtils.appGroupUserDefault) var autoCloseMinutes: Double = 30
+    @AppStorage("LCMinAutoCloseMinutes", store: LCUtils.appGroupUserDefault) var autoCloseMinutes: Double = 10
 
     @State private var searchText = ""
 

@@ -167,7 +167,7 @@ class AppInfoProvider {
     }
 
     // MARK: - Hide Dock setting (LCHideDock)
-    /// The 隐藏快捷栏 setting (App Group suite, default ON like the
+    /// The 隐藏快捷栏 setting (App Group suite, default OFF like the
     /// settings page). When ON the dock starts slid to the side and is
     /// re-hidden whenever the setting itself changes. v18: the
     /// setting is AUTHORITATIVE — while it is ON, an edge swipe
@@ -177,7 +177,7 @@ class AppInfoProvider {
     private var hideDockSetting: Bool {
         let defaults = LCUtils.appGroupUserDefault
         return defaults.object(forKey: "LCHideDock") == nil
-            ? true : defaults.bool(forKey: "LCHideDock")
+            ? false : defaults.bool(forKey: "LCHideDock")
     }
 
     /// v18: read-only view of hideDockSetting for the gesture
@@ -215,7 +215,7 @@ class AppInfoProvider {
     /// strip keeps the 快捷栏宽度 (LCDockWidth / originalDockWidth).
     private var taskbarWidthSetting: CGFloat {
         let stored = LCUtils.appGroupUserDefault.double(forKey: "LCTaskbarWidth")
-        return stored > 0 ? CGFloat(stored) : 80
+        return stored > 0 ? CGFloat(stored) : 64
     }
 
     /// v13 smoothness: last isCollapsed / dockWidth values seen by
@@ -232,7 +232,7 @@ class AppInfoProvider {
 
     public struct Constants {
         // MARK: - Layout & Sizing
-        static let defaultDockWidth: CGFloat = 90.0
+        static let defaultDockWidth: CGFloat = 20.0
         static let minAdaptiveDockWidth: CGFloat = 50.0
         static let minAdaptiveIconSize: CGFloat = 10.0
         static let maxIconSize: CGFloat = 100.0
@@ -982,9 +982,11 @@ class AppInfoProvider {
         // lcShared() is UserDefaults(suiteName:) which returns UserDefaults?,
         // so it must be unwrapped before calling bool/double on it.
         guard let defaults = UserDefaults.lcShared() else { return false }
-        guard defaults.bool(forKey: "LCMinAutoCloseEnabled") else { return false }
+        let autoCloseEnabled = defaults.object(forKey: "LCMinAutoCloseEnabled") == nil
+            ? true : defaults.bool(forKey: "LCMinAutoCloseEnabled")
+        guard autoCloseEnabled else { return false }
         let minutes = defaults.double(forKey: "LCMinAutoCloseMinutes")
-        let limit = (minutes > 0 ? minutes : 30) * 60
+        let limit = (minutes > 0 ? minutes : 10) * 60
         guard let at = minimizedAt(bundleId: bundleId) else { return false }
         return Date().timeIntervalSince1970 - at > limit
     }
@@ -998,7 +1000,9 @@ class AppInfoProvider {
         // lcShared() is UserDefaults(suiteName:) which returns UserDefaults?,
         // so it must be unwrapped before calling bool/dictionary/array/set on it.
         guard let defaults = UserDefaults.lcShared() else { return }
-        guard defaults.bool(forKey: "LCMinAutoCloseEnabled") else { return }
+        let autoCloseEnabled = defaults.object(forKey: "LCMinAutoCloseEnabled") == nil
+            ? true : defaults.bool(forKey: "LCMinAutoCloseEnabled")
+        guard autoCloseEnabled else { return }
         guard let stamps = defaults.dictionary(forKey: "LCMinimizedAtTimestamps"),
               !stamps.isEmpty else { return }
         var minimised = defaults.array(forKey: "LCMinimizedAppBundlePaths") as? [String] ?? []

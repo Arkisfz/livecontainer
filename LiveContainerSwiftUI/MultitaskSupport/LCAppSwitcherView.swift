@@ -46,10 +46,18 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
         var loadedSnapshotDate: Date?
     }
 
+    enum Style {
+        case cards
+        case stage
+    }
+
+    private var style: Style = .cards
     private var overlay: UIView?
     private var scrollView: UIScrollView?
     private var cards: [Card] = []
     private var currentUUID: String?
+    /// Stage Manager mode: the app shown as the large centre card.
+    private var selectedUUID: String?
     private var snapshotCache: [String: UIImage] = [:]
     private var requestGeneration = 0
     private var isDismissing = false
@@ -79,14 +87,20 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
     /// Shows the card switcher. Returns false when there is no
     /// running guest window to show.
     @discardableResult
-    func present(currentUUID: String?) -> Bool {
+    func present(currentUUID: String?, style: Style = .cards) -> Bool {
         guard overlay == nil, !isDismissing else { return true }
         let dock = MultitaskDockManager.shared
         guard !dock.apps.isEmpty else { return false }
         guard let window = keyWindow() else { return false }
 
         self.currentUUID = currentUUID
-        let ordered = orderedApps(currentUUID: currentUUID)
+        self.selectedUUID = currentUUID
+        self.style = style
+        // Cards lay out oldest-to-newest (current on the right);
+        // Stage Manager reads most-recent-first down the side rail.
+        let ordered = style == .stage
+            ? Array(orderedApps(currentUUID: currentUUID).reversed())
+            : orderedApps(currentUUID: currentUUID)
 
         let overlay = UIView(frame: window.bounds)
         overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -107,7 +121,8 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
         scrollView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.showsVerticalScrollIndicator = false
-        scrollView.alwaysBounceHorizontal = true
+        scrollView.alwaysBounceHorizontal = style == .cards
+        scrollView.alwaysBounceVertical = style == .stage
         scrollView.decelerationRate = .fast
         scrollView.delegate = self
         overlay.addSubview(scrollView)
@@ -126,9 +141,10 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
         window.addSubview(overlay)
         window.bringSubviewToFront(overlay)
 
-        // Start centred on the most recent app (rightmost card),
+        // Cards start centred on the most recent app (rightmost),
         // with the previous app peeking in from the left, like iOS.
-        if let last = cards.last {
+        // Stage Manager starts at the top.
+        if style == .cards, let last = cards.last {
             scrollView.contentOffset = offsetToCenter(last.container)
         }
         updateCardAppearance()
@@ -323,24 +339,70 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
 
     private var cardWidth: CGFloat {
         guard let overlay else { return 300 }
+        if style == .stage {
+            // Large centre window; the side rail uses its own size
+            // in layoutCards.
+            return max(220, overlay.bounds.width - 112)
+        }
         return min(overlay.bounds.width * 0.78, 360)
     }
 
     private var cardHeight: CGFloat {
         guard let overlay else { return 600 }
+        if style == .stage {
+            return min(overlay.bounds.height * 0.62, cardWidth * 1.78)
+        }
         return min(overlay.bounds.height * 0.68, cardWidth * 2.02)
     }
 
     private let cardSpacing: CGFloat = 18
-    private let headerHeight: CGFloat = 40
+    private var headerHeight: CGFloat { 40 }
 
     private func layoutCards() {
         guard let overlay, let scrollView else { return }
         let width = cardWidth
         let height = cardHeight
         let top = overlay.safeAreaInsets.top + 46
-        let sideInset = max(0, (overlay.bounds.width - width) / 2)
 
+        if style == .stage {
+            // iPad Stage Manager, adapted to iPhone portrait: the
+            // selected app is the large window on the right, the
+            // other recent apps stack down a rail on the left.
+            // Tapping a rail card swaps it into the centre; tapping
+            // the centre card enters that app.
+            let mainIndex = cards.firstIndex(where: { $0.app.appUUID == selectedUUID }) ?? 0
+            let railWidth: CGFloat = 64
+            let railHeight: CGFloat = 92
+            let railSpacing: CGFloat = 18
+            var railY = top + 28
+            var contentBottom = top + 28 + headerHeight + height
+            for (index, card) in cards.enumerated() {
+                if index == mainIndex {
+                    card.container.frame = CGRect(
+                        x: railWidth + 32, y: top + 28,
+                        width: width, height: headerHeight + height)
+                    layoutCardInternals(card, width: width, height: height,
+                                        headerHeight: headerHeight)
+                    card.container.alpha = 1
+                } else {
+                    card.container.frame = CGRect(
+                        x: 16, y: railY,
+                        width: railWidth, height: railHeight)
+                    layoutCardInternals(card, width: railWidth, height: railHeight,
+                                        headerHeight: 0)
+                    card.container.alpha = 0.92
+                    railY += railHeight + railSpacing
+                    contentBottom = max(contentBottom, railY)
+                }
+                card.container.transform = .identity
+            }
+            scrollView.contentSize = CGSize(
+                width: overlay.bounds.width,
+                height: max(overlay.bounds.height, contentBottom + 40))
+            return
+        }
+
+        let sideInset = max(0, (overlay.bounds.width - width) / 2)
         for (index, card) in cards.enumerated() {
             let x = sideInset + CGFloat(index) * (width + cardSpacing)
             card.container.frame = CGRect(
@@ -355,7 +417,8 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
             height: overlay.bounds.height)
     }
 
-    private func layoutCardInternals(_ card: Card, width: CGFloat, height: CGFloat) {
+    private func layoutCardInternals(_ card: Card, width: CGFloat, height: CGFloat,
+                                     headerHeight: CGFloat = 40) {
         let container = card.container
         guard let header = container.viewWithTag(1),
               let icon = container.viewWithTag(2),
@@ -367,20 +430,28 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
               let placeholderIcon = container.viewWithTag(8),
               let placeholderName = container.viewWithTag(9) else { return }
 
+        header.isHidden = headerHeight <= 0
         header.frame = CGRect(x: 2, y: 0, width: width - 4, height: headerHeight)
         icon.frame = CGRect(x: 0, y: 5, width: 30, height: 30)
-        name.frame = CGRect(x: 40, y: 5, width: width - 44, height: 30)
+        name.frame = CGRect(x: 40, y: 5, width: max(0, width - 44), height: 30)
 
         shadow.frame = CGRect(x: 0, y: headerHeight, width: width, height: height)
+        let cornerRadius: CGFloat = width < 110 ? 16 : 30
+        cardView.layer.cornerRadius = cornerRadius
         shadow.layer.shadowPath = UIBezierPath(
-            roundedRect: shadow.bounds, cornerRadius: 30).cgPath
+            roundedRect: shadow.bounds, cornerRadius: cornerRadius).cgPath
         cardView.frame = shadow.bounds
         image.frame = cardView.bounds
         placeholder.frame = cardView.bounds
+        let placeholderIconSize = min(84, width * 0.52)
         placeholderIcon.frame = CGRect(
-            x: (width - 84) / 2, y: height * 0.36, width: 84, height: 84)
+            x: (width - placeholderIconSize) / 2,
+            y: height * 0.36,
+            width: placeholderIconSize, height: placeholderIconSize)
+        placeholderName.isHidden = width < 110
         placeholderName.frame = CGRect(
-            x: 16, y: height * 0.36 + 96, width: width - 32, height: 24)
+            x: 16, y: height * 0.36 + placeholderIconSize + 12,
+            width: max(0, width - 32), height: 24)
     }
 
     private func offsetToCenter(_ container: UIView) -> CGPoint {
@@ -391,6 +462,7 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
     }
 
     private func updateCardAppearance() {
+        guard style == .cards else { return }
         guard let overlay, let scrollView else { return }
         let centreX = scrollView.contentOffset.x + overlay.bounds.width / 2
         for card in cards {
@@ -414,7 +486,7 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
         _ scrollView: UIScrollView,
         withVelocity velocity: CGPoint,
         targetContentOffset: UnsafeMutablePointer<CGPoint>) {
-        guard let overlay, !cards.isEmpty else { return }
+        guard style == .cards, let overlay, !cards.isEmpty else { return }
         let proposedCentre = targetContentOffset.pointee.x + overlay.bounds.width / 2
         guard let nearest = cards.min(by: {
             abs($0.container.frame.midX - proposedCentre)
@@ -428,6 +500,19 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
     @objc private func cardTapped(_ gesture: UITapGestureRecognizer) {
         guard let container = gesture.view,
               let card = cards.first(where: { $0.container === container }) else { return }
+        // Stage Manager: a rail tap swaps that app into the centre;
+        // tapping the centre card enters it.
+        if style == .stage, card.app.appUUID != selectedUUID {
+            selectedUUID = card.app.appUUID
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            UIView.animate(withDuration: 0.38, delay: 0,
+                           usingSpringWithDamping: 0.86,
+                           initialSpringVelocity: 0.35,
+                           options: [.curveEaseOut, .allowUserInteraction]) {
+                self.layoutCards()
+            }
+            return
+        }
         select(card.app)
     }
 
@@ -483,7 +568,17 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
         guard let pan = gestureRecognizer as? UIPanGestureRecognizer,
               let view = pan.view else { return true }
         let velocity = pan.velocity(in: view)
-        return abs(velocity.y) > abs(velocity.x) * 1.15 && velocity.y < 0
+        guard abs(velocity.y) > abs(velocity.x) * 1.15 && velocity.y < 0 else {
+            return false
+        }
+        // In Stage Manager only the centre card can be flicked up
+        // to close; rail drags scroll the rail.
+        if style == .stage {
+            guard let card = cards.first(where: { $0.container === view }),
+                  card.app.appUUID == selectedUUID else { return false }
+            return velocity.y < -500
+        }
+        return true
     }
 
     func gestureRecognizer(
@@ -532,6 +627,9 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
             guard let self else { return }
             card.container.removeFromSuperview()
             self.cards.removeAll { $0.app.appUUID == app.appUUID }
+            if self.style == .stage {
+                self.selectedUUID = self.cards.first?.app.appUUID
+            }
             if self.cards.isEmpty {
                 self.dismiss()
                 return
@@ -541,7 +639,7 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
                            initialSpringVelocity: 0.3,
                            options: [.curveEaseOut, .allowUserInteraction]) {
                 self.layoutCards()
-                if let nearest = self.nearestCard() {
+                if self.style == .cards, let nearest = self.nearestCard() {
                     self.scrollView?.contentOffset = self.offsetToCenter(nearest.container)
                 }
             } completion: { _ in

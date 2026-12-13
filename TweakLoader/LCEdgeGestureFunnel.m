@@ -89,12 +89,12 @@ static BOOL LCEdgeLeftHanded(void) {
 
 static CGFloat LCEdgeSwitchThreshold(void) {
     double v = [LCEdgeSharedDefaults() doubleForKey:@"LCEdgeSwipeThreshold"];
-    return v > 0 ? (CGFloat)v : 80.0;
+    return v > 0 ? (CGFloat)v : 40.0;
 }
 
 static NSString *LCEdgeVerticalZone(void) {
     NSString *z = [LCEdgeSharedDefaults() stringForKey:@"LCEdgeSwipeVerticalZone"];
-    return z ?: @"middle";
+    return z ?: @"lower";
 }
 
 /// Sensitivity scale (host mapping): threshold 80 = low (x1.5),
@@ -115,7 +115,7 @@ static BOOL LCEdgeUsesCardSwitcher(void) {
 
 static BOOL LCEdgeHideDockSetting(void) {
     NSUserDefaults *d = LCEdgeSharedDefaults();
-    return [d objectForKey:@"LCHideDock"] == nil ? YES : [d boolForKey:@"LCHideDock"];
+    return [d objectForKey:@"LCHideDock"] == nil ? NO : [d boolForKey:@"LCHideDock"];
 }
 
 /// v19: the host mirrors MultitaskDockManager.isTaskbarOut here

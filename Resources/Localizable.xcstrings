@@ -21499,13 +21499,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Width of the glass taskbar that slides out from the edge (64–120 pt, default 80). It holds one column of running-app icons."
+            "value": "Width of the glass taskbar that slides out from the edge (64–120 pt, default 64). It holds one column of running-app icons."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从边缘滑出的玻璃任务栏宽度（64–120pt，默认 80pt），里面是一列正在运行的应用图标。"
+            "value": "从边缘滑出的玻璃任务栏宽度（64–120pt，默认 64pt），里面是一列正在运行的应用图标。"
           }
         }
       }
@@ -34413,6 +34413,57 @@
         }
       }
     },
+    "lc.gesture.appPanelStyleIPad": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPad Stage Manager"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPad 台前调度"
+          }
+        }
+      }
+    },
+    "lc.gesture.appPanelIPadDesc": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag inward from the left edge (finger moves right) to open iPad Stage Manager. Triggers after 30 pt of travel in the lower half of the screen. Recent apps sit in the left rail; tap one to bring it to the centre, tap the centre window to enter it, flick the centre window up to close it, and tap blank space to return to the LiveContainer home."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左边缘向内拖（手指右移）打开 iPad 台前调度，在屏幕下半部滑动 30pt 后触发。最近应用在左侧栏，点左侧应用把它换到中间，点中间窗口进入应用，快速上滑中间窗口关闭应用，点空白处回到 LiveContainer 主页。"
+          }
+        }
+      }
+    },
+    "lc.gesture.appPanelIPadDescLeft": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag inward from the right edge (finger moves left) to open iPad Stage Manager. Triggers after 30 pt of travel in the lower half of the screen. Recent apps sit in the left rail; tap one to bring it to the centre, tap the centre window to enter it, flick the centre window up to close it, and tap blank space to return to the LiveContainer home."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右边缘向内拖（手指左移）打开 iPad 台前调度，在屏幕下半部滑动 30pt 后触发。最近应用在左侧栏，点左侧应用把它换到中间，点中间窗口进入应用，快速上滑中间窗口关闭应用，点空白处回到 LiveContainer 主页。"
+          }
+        }
+      }
+    },
     "lc.gesture.switchApp": {
       "extractionState": "manual",
       "localizations": {
@@ -34623,13 +34674,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only swipes starting inside this vertical band along the edge count. Applies to all edge gestures. Middle-Lower (55%–93% of screen height, default) matches the enhanced build's fixed band; Lower Half is the narrower 70%–90% band. This setting is our own — the enhanced build has no trigger-zone setting."
+            "value": "Only swipes starting inside this vertical band along the edge count. Applies to all edge gestures. Middle-Lower (55%–93% of screen height) matches the enhanced build's fixed band; Lower Half (default) is the narrower 70%–90% band. This setting is our own — the enhanced build has no trigger-zone setting."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "只有从这个竖直区域内开始的边缘滑动才生效，适用于全部边缘手势。中下部（屏幕高度 55%–93%，默认）与增强版写死的区域一致；下半部是更窄的 70%–90% 区域。这个设置是我们自己的，增强版没有反应区域设置。"
+            "value": "只有从这个竖直区域内开始的边缘滑动才生效，适用于全部边缘手势。中下部（屏幕高度 55%–93%）与增强版写死的区域一致；下半部（默认）是更窄的 70%–90% 区域。这个设置是我们自己的，增强版没有反应区域设置。"
           }
         }
       }

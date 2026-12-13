@@ -79,7 +79,9 @@ static BOOL lcKeepAliveShouldRun(void) {
     if (![sharedDefaults boolForKey:@"LCKeepAliveEnabled"]) return NO;
     if (![NSUserDefaults.guestAppInfo[@"keepAlive"] boolValue]) return NO;
     // A minimised app does not get keep-alive while power saving is on.
-    if ([sharedDefaults boolForKey:@"LCMinimizePowerSaving"]) {
+    BOOL minimizePowerSaving = [sharedDefaults objectForKey:@"LCMinimizePowerSaving"] == nil
+        ? YES : [sharedDefaults boolForKey:@"LCMinimizePowerSaving"];
+    if (minimizePowerSaving) {
         NSArray *minimised = [sharedDefaults arrayForKey:@"LCMinimizedAppBundlePaths"];
         NSString *guestId = NSUserDefaults.lcGuestAppId;
         if (guestId.length > 0 && [minimised containsObject:guestId]) return NO;

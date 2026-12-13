@@ -368,7 +368,7 @@ import UIKit
 
     private var switchThreshold: CGFloat {
         let value = UserDefaults.standard.double(forKey: Self.switchThresholdKey)
-        return value > 0 ? CGFloat(value) : 80
+        return value > 0 ? CGFloat(value) : 40
     }
 
     /// Sensitivity scale — the REAL mapping (rea report §6.3: the
@@ -388,23 +388,23 @@ import UIKit
 
     /// Switch-app sensitivity scale. LCEdgeSwipeThreshold stores
     /// 80 (low) / 60 (medium) / 40 (high); the default when the
-    /// user never touched it is 80 = low, matching the settings page.
+    /// user never touched it is 40 = high, matching Zoe's settings.
     private var switchSensitivityScale: CGFloat {
         let threshold = switchThreshold
         let level = threshold >= 80 ? "low" : (threshold <= 40 ? "high" : "medium")
         return Self.sensitivityScale(for: level)
     }
 
-    /// Vertical trigger band: "full" | "middle" (default) | "lower".
+    /// Vertical trigger band: "full" | "middle" | "lower" (default).
     private var verticalZone: String {
-        UserDefaults.standard.string(forKey: Self.verticalZoneKey) ?? "middle"
+        UserDefaults.standard.string(forKey: Self.verticalZoneKey) ?? "lower"
     }
 
-    /// Dock-edge style (v28). Only the exact "taskbar" value
-    /// selects the original Dock; anything else uses cards.
+    /// Dock-edge style (v28): "cards" (default), "stage" grid, or
+    /// "taskbar" for the original Dock.
     private var dockGestureStyle: String {
         let value = UserDefaults.standard.string(forKey: Self.dockGestureStyleKey) ?? "cards"
-        return value == "taskbar" ? "taskbar" : "cards"
+        return (value == "taskbar" || value == "stage") ? value : "cards"
     }
 
     // MARK: - Diagnostics (v12)
@@ -1120,14 +1120,16 @@ import UIKit
             LCAppSwitcherManager.shared.dismiss()
             return
         }
-        if dockGestureStyle == "cards" {
+        if dockGestureStyle != "taskbar" {
             lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            log("switcher present current=\(currentWindowUUID() ?? "nil")")
+            log("switcher present style=\(dockGestureStyle) current=\(currentWindowUUID() ?? "nil")")
             if dock.isTaskbarOut {
                 dock.hideDockToSide()
             }
-            _ = LCAppSwitcherManager.shared.present(currentUUID: currentWindowUUID())
+            _ = LCAppSwitcherManager.shared.present(
+                currentUUID: currentWindowUUID(),
+                style: dockGestureStyle == "stage" ? .stage : .cards)
             return
         }
         // The 隐藏快捷栏 switch is authoritative (v18): when the
