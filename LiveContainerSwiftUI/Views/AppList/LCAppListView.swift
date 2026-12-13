@@ -293,11 +293,6 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                                     Label("lc.appList.changeSigningApp".loc, systemImage: "arrow.triangle.2.circlepath")
                                 }
                             } label: {
-                                    Label("\("lc.appList.signingJump".loc) · \(signingApp.displayName)", systemImage: "signature")
-                                } primaryAction: {
-                                    openSigningApp(signingApp)
-                                }
-                            } label: {
                                 Label("lc.common.add".loc, systemImage: "plus")
                                     .frame(width: 44)
                             }
