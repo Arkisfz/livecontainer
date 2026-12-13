@@ -433,7 +433,7 @@
 - (void)closeWindow {
     if (self.isOnStage) {
         self.isOnStage = NO;
-        if (self.stageExitHandler) self.stageExitHandler();
+        if (self.stageExitHandler) self.stageExitHandler(2);
     }
     _isAppTerminationRequested = true;
     // 记住窗口位置: persist the window before it goes away.
@@ -465,7 +465,7 @@
     if (self.view.hidden) return;
     if (self.isOnStage) {
         self.isOnStage = NO;
-        if (self.stageExitHandler) self.stageExitHandler();
+        if (self.stageExitHandler) self.stageExitHandler(1);
     }
     [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
         self.view.alpha = 0;
@@ -523,7 +523,7 @@
     // but stageEntering suppressing the exit callback.)
     if (self.isOnStage && !self.isMaximized && !self.stageEntering) {
         self.isOnStage = NO;
-        if (self.stageExitHandler) self.stageExitHandler();
+        if (self.stageExitHandler) self.stageExitHandler(0);
     }
     void (^updateSettingsBlock)(UIMutableApplicationSceneSettings *settings);
     

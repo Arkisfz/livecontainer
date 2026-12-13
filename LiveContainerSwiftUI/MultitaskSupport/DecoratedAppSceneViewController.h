@@ -35,7 +35,8 @@ API_AVAILABLE(ios(16.0))
 // the stage rail can be taken down. Programmatic stage swaps clear
 // isOnStage first and do not fire it.
 @property(nonatomic) BOOL isOnStage;
-@property(nonatomic, copy) void (^stageExitHandler)(void);
+// Reason: 0 maximise, 1 minimise, 2 close.
+@property(nonatomic, copy) void (^stageExitHandler)(NSInteger reason);
 - (void)enterStageWithFrame:(CGRect)frame;
 - (void)exitStageRestore;
 - (void)clearStageState;

@@ -184,11 +184,29 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     private func bringToCentre(_ app: DockAppModel, in window: UIWindow) {
         guard let vc = decoratedVC(for: app) else { return }
         selectedUUID = app.appUUID
-        vc.stageExitHandler = { [weak self] in
-            // Title-bar maximise/minimise/close on the centre
-            // window leaves stage; the window action itself is
-            // already under way, so no frame restore here.
-            self?.exit(restore: false)
+        vc.stageExitHandler = { [weak self] reason in
+            guard let self, self.isActive else { return }
+            // Maximise leaves stage (window expands itself).
+            // Minimise/close: bring the next rail app to centre;
+            // only leave stage when nothing is left.
+            if reason == 0 {
+                self.exit(restore: false)
+                return
+            }
+            let leavingUUID = self.selectedUUID
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                guard let self, self.isActive,
+                      let window = self.keyWindow() else { return }
+                let next = self.orderedApps(currentUUID: nil)
+                    .first { $0.appUUID != leavingUUID }
+                if let next {
+                    self.bringToCentre(next, in: window)
+                    self.rebuildThumbnails()
+                    self.requestFreshSnapshots()
+                } else {
+                    self.exit(restore: false)
+                }
+            }
         }
         let frame = centreFrame(in: window)
         let wasHidden = app.view?.isHidden ?? false
@@ -384,7 +402,16 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         deleteSnapshot(for: uuid)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
             guard let self, self.isActive else { return }
-            self.rebuildThumbnails()
+            // Rail empty: only the centre window is left, so stage
+            // has nothing to switch between — leave it and restore
+            // the centre window instead of stranding it (Zoe, v34).
+            let others = MultitaskDockManager.shared.apps
+                .filter { $0.appUUID != self.selectedUUID }
+            if others.isEmpty {
+                self.exit(restore: true)
+            } else {
+                self.rebuildThumbnails()
+            }
         }
     }
 
