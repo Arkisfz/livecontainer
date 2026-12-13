@@ -857,14 +857,13 @@
         // state is read LIVE here (isTaskbarOut), and the Dock
         // re-runs this method via refreshWindowTitleBars whenever
         // it opens or closes — no snapshot, no notification.
-        // v33: stage centre keeps its window bar (top or bottom
-        // per LCMultitaskBottomWindowBar) so minimise / maximise /
-        // close are always reachable while operating it.
-        BOOL hideWindowBar = !self.isOnStage && self.isMaximized && !MultitaskDockManager.shared.isTaskbarOut;
-        // Resize triangle: windowed/stage only. Fullscreen it sat
-        // in the thumb corner and ate touches (Zoe, v33).
-        self.resizeHandle.alpha = self.isMaximized ? 0 : 1;
-        self.resizeHandle.userInteractionEnabled = !self.isMaximized;
+        // v36: stage centre has no window bar — gestures cover
+        // it all (blank tap fullscreen, edge swipe desktop,
+        // swipe-up below closes; Zoe). Windowed mode keeps it.
+        BOOL hideWindowBar = self.isOnStage || (self.isMaximized && !MultitaskDockManager.shared.isTaskbarOut);
+        // Resize triangle: windowed only, not fullscreen/stage.
+        self.resizeHandle.alpha = (self.isMaximized || self.isOnStage) ? 0 : 1;
+        self.resizeHandle.userInteractionEnabled = !self.isMaximized && !self.isOnStage;
         CGFloat navBarHeight = hideWindowBar ? 0 : 44;
         self.navigationBar.alpha = hideWindowBar ? 0 : 1;
         self.navigationBar.hidden = hideWindowBar;
