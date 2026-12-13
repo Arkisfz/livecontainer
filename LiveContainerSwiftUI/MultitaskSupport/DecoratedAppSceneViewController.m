@@ -639,7 +639,13 @@
     if (!self.isOnStage) return;
     self.isOnStage = NO;
     self.stageExitHandler = nil;
-    if (self.stageWasMaximized) {
+    // A window swapped into centre from the rail may have lost
+    // its pre-stage maximised state (it was centre/minimised
+    // before); with 默认最大化 on, leaving stage still means
+    // fullscreen, not stranded as a small window (Zoe, v34).
+    BOOL restoreMaximized = self.stageWasMaximized
+        || [NSUserDefaults.lcSharedDefaults boolForKey:@"LCLaunchMultitaskMaximized"];
+    if (restoreMaximized) {
         if (!self.isMaximized) {
             // Expand back to fullscreen; originalFrame becomes the
             // stage rect, so a later un-maximise returns there.
