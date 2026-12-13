@@ -210,24 +210,36 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         }
         let frame = centreFrame(in: window)
         let wasHidden = app.view?.isHidden ?? false
+        // No fullscreen ghost on swap (Zoe, v34): a hidden window
+        // is placed at the centre frame before it becomes visible
+        // and only fades in — it never flashes fullscreen and
+        // shrinks, which is what quick switching used to show.
         if wasHidden && !stageMinimized.contains(app.appUUID) {
             // Minimised long ago: go through the normal restore so
-            // the auto-close check applies, then shrink to centre.
+            // the auto-close check applies, kept invisible, then
+            // placed at centre and faded in.
+            app.view?.alpha = 0
             _ = MultitaskDockManager.shared.bringMultitaskViewToFront(uuid: app.appUUID)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { [weak self] in
                 guard let self, self.isActive, self.selectedUUID == app.appUUID else { return }
+                app.view?.frame = frame
                 vc.enterStage(withFrame: frame)
+                UIView.animate(withDuration: 0.22) { app.view?.alpha = 1 }
             }
         } else {
             stageMinimized.remove(app.appUUID)
             if let view = app.view {
+                if wasHidden { view.frame = frame }
                 view.isHidden = false
-                view.alpha = 1
+                view.alpha = wasHidden ? 0 : 1
                 view.transform = .identity
                 view.superview?.bringSubviewToFront(view)
             }
             clearMinimizedRecord(for: vc)
             vc.enterStage(withFrame: frame)
+            if wasHidden {
+                UIView.animate(withDuration: 0.22) { app.view?.alpha = 1 }
+            }
         }
         MultitaskDockManager.shared.bringDockToFront()
         if let rail { window.bringSubviewToFront(rail) }
