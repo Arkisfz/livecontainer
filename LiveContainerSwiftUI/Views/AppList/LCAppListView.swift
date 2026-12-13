@@ -274,8 +274,12 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                                     Task { await onOpenWebViewTapped() }
                                 })
                                 Divider()
-                                // v31: signing-app jump lives here now
-                                // (was the top-left button), Gnoix first.
+                                // v31/v32: signing-app jump lives
+                                // here now. Tapping the row jumps
+                                // straight to the signer that signed
+                                // LiveContainer (remembered choice,
+                                // Gnoix by default); only the small
+                                // arrow opens the picker.
                                 Menu {
                                     ForEach(SigningAppChoice.allCases, id: \.self) { choice in
                                         Button(choice.displayName, systemImage: "signature", action: {
@@ -284,7 +288,9 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                                         })
                                     }
                                 } label: {
-                                    Label("lc.appList.signingJump".loc, systemImage: "signature")
+                                    Label("\("lc.appList.signingJump".loc) · \(signingApp.displayName)", systemImage: "signature")
+                                } primaryAction: {
+                                    openSigningApp(signingApp)
                                 }
                             } label: {
                                 Label("lc.common.add".loc, systemImage: "plus")
@@ -551,6 +557,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             app.delegate = self
         }
         didAppear = true
+        refreshSigningAppChoice()
         // Optional source auto-refresh (Settings switch, off by default):
         // refresh the stored sources once per launch through the existing
         // Sources-page logic. The throwaway view model keeps itself alive
@@ -584,6 +591,23 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     // guest app. Jump straight to the signing app: no confirmation
     // prompt, no canOpenURL pre-check. The "not installed" hint is only
     // shown when the open actually fails (completion handler reports false).
+    /// If the remembered signer is not installed but another one
+    /// is, follow the installed one (that is presumably what
+    /// signed LiveContainer). Gnoix also claims sidestore://, so
+    /// priority order matters and SideStore is checked last.
+    private func refreshSigningAppChoice() {
+        func installed(_ choice: SigningAppChoice) -> Bool {
+            if choice == .sideStore, UserDefaults.sideStoreExist() { return true }
+            guard let url = URL(string: choice.urlScheme) else { return false }
+            return UIApplication.shared.canOpenURL(url)
+        }
+        if installed(signingApp) { return }
+        for choice in SigningAppChoice.allCases where installed(choice) {
+            signingApp = choice
+            return
+        }
+    }
+
     private func openSigningApp(_ choice: SigningAppChoice) {
         if choice == .sideStore {
             if UserDefaults.sideStoreExist() {

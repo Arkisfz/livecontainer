@@ -588,6 +588,7 @@
     self.isOnStage = NO;
     self.stageEntering = NO;
     self.stageExitHandler = nil;
+    [self updateVerticalConstraints];
 }
 
 - (void)enterStageWithFrame:(CGRect)frame {
@@ -846,7 +847,9 @@
         // state is read LIVE here (isTaskbarOut), and the Dock
         // re-runs this method via refreshWindowTitleBars whenever
         // it opens or closes — no snapshot, no notification.
-        BOOL hideWindowBar = self.isMaximized && !MultitaskDockManager.shared.isTaskbarOut;
+        // v32: stage centre is a live preview (tap = fullscreen),
+        // so no title bar while on stage.
+        BOOL hideWindowBar = self.isOnStage || (self.isMaximized && !MultitaskDockManager.shared.isTaskbarOut);
         CGFloat navBarHeight = hideWindowBar ? 0 : 44;
         self.navigationBar.alpha = hideWindowBar ? 0 : 1;
         self.navigationBar.hidden = hideWindowBar;

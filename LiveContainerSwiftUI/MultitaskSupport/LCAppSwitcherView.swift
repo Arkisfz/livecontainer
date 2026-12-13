@@ -123,7 +123,7 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
         scrollView.showsVerticalScrollIndicator = false
         scrollView.alwaysBounceHorizontal = style == .cards
         scrollView.alwaysBounceVertical = style == .stage
-        scrollView.decelerationRate = .fast
+        scrollView.decelerationRate = .normal
         scrollView.delegate = self
         overlay.addSubview(scrollView)
 
@@ -358,13 +358,17 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
             // in layoutCards.
             return max(220, overlay.bounds.width - 112)
         }
-        return min(overlay.bounds.width * 0.78, 360)
+        return min(overlay.bounds.width * 0.72, 340)
     }
 
     private var cardHeight: CGFloat {
         cardWidth / snapshotAspect
     }
 
+    /// Native-style stack: cards overlap, so the stride is
+    /// smaller than the card and one flick travels several apps
+    /// instead of paging one screen at a time (Zoe, v32).
+    private var cardStride: CGFloat { cardWidth * 0.84 }
     private let cardSpacing: CGFloat = 18
     private var headerHeight: CGFloat { 40 }
 
@@ -414,14 +418,13 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
 
         let sideInset = max(0, (overlay.bounds.width - width) / 2)
         for (index, card) in cards.enumerated() {
-            let x = sideInset + CGFloat(index) * (width + cardSpacing)
+            let x = sideInset + CGFloat(index) * cardStride
             card.container.frame = CGRect(
                 x: x, y: top, width: width, height: headerHeight + height)
             layoutCardInternals(card, width: width, height: height)
         }
-        let contentWidth = sideInset * 2
-            + CGFloat(cards.count) * width
-            + CGFloat(max(0, cards.count - 1)) * cardSpacing
+        let contentWidth = sideInset * 2 + width
+            + CGFloat(max(0, cards.count - 1)) * cardStride
         scrollView.contentSize = CGSize(
             width: max(contentWidth, overlay.bounds.width),
             height: overlay.bounds.height)
@@ -476,13 +479,18 @@ final class LCAppSwitcherManager: NSObject, UIScrollViewDelegate, UIGestureRecog
         guard let overlay, let scrollView else { return }
         let centreX = scrollView.contentOffset.x + overlay.bounds.width / 2
         for card in cards {
-            let distance = abs(card.container.frame.midX - centreX)
-            let progress = min(1, distance / max(1, cardWidth + cardSpacing))
-            let scale = 1 - progress * 0.045
-            if card.container.transform.a != scale {
-                card.container.transform = CGAffineTransform(scaleX: scale, y: scale)
-            }
-            card.container.alpha = 1 - progress * 0.28
+            let signed = card.container.frame.midX - centreX
+            let distance = abs(signed)
+            let progress = min(1, distance / max(1, cardStride))
+            let scale = 1 - progress * 0.07
+            // Pull side cards a little further behind the centre
+            // one, and keep the centre card on top of the stack.
+            let pull = -signed * 0.10 * progress
+            card.container.transform = CGAffineTransform(translationX: pull, y: progress * 10)
+                .scaledBy(x: scale, y: scale)
+            card.container.alpha = 1 - progress * 0.22
+            card.container.layer.zPosition = 100 - progress * 10
+            card.container.viewWithTag(1)?.alpha = max(0, 1 - progress * 1.6)
         }
     }
 
