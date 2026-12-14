@@ -26,6 +26,7 @@
 @property(nonatomic) BOOL stageEntering;
 @property(nonatomic) UIView *dragPill;
 @property(nonatomic) UIButton *resetDot;
+@property(nonatomic) UIView *trafficCapsule;
 @end
 
 @implementation DecoratedAppSceneViewController
@@ -232,6 +233,23 @@
     [self.resetDot addTarget:self action:@selector(resetWindowFrame)
             forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:self.resetDot];
+    // v69: native traffic-light capsule, bottom-left (Zoe A).
+    self.trafficCapsule = [[UIView alloc] initWithFrame:CGRectMake(8, self.view.frame.size.height - 44, 86, 36)];
+    self.trafficCapsule.autoresizingMask = UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin;
+    self.trafficCapsule.backgroundColor = [UIColor colorWithWhite:0.22 alpha:0.88];
+    self.trafficCapsule.layer.cornerRadius = 18;
+    NSArray *colors = @[UIColor.systemRedColor, UIColor.systemYellowColor, UIColor.systemGreenColor];
+    NSArray *actions = @[@"closeWindow", @"minimizeWindow", @"maximizeWindow"];
+    for (NSInteger i = 0; i < 3; i++) {
+        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+        b.frame = CGRectMake(8 + i * 26, 6, 24, 24);
+        b.backgroundColor = colors[i];
+        b.layer.cornerRadius = 12;
+        [b addTarget:self action:NSSelectorFromString(actions[i]) forControlEvents:UIControlEventTouchUpInside];
+        [self.trafficCapsule addSubview:b];
+    }
+    [self.view addSubview:self.trafficCapsule];
+
     
     self.view.layer.borderWidth = 0.0;
     // v42: no white border like native cards — shadow separates.
@@ -939,6 +957,10 @@
         self.dragPill.userInteractionEnabled = !self.isMaximized;
         self.resetDot.alpha = 0;
         self.resetDot.userInteractionEnabled = !self.isMaximized;
+        BOOL desktopWindow = !self.isMaximized && !self.isOnStage;
+        self.trafficCapsule.alpha = desktopWindow ? 1 : 0;
+        self.trafficCapsule.userInteractionEnabled = desktopWindow;
+        if (desktopWindow) [self.view bringSubviewToFront:self.trafficCapsule];
         CGFloat navBarHeight = hideWindowBar ? 0 : 44;
         self.navigationBar.alpha = hideWindowBar ? 0 : 1;
         self.navigationBar.hidden = hideWindowBar;

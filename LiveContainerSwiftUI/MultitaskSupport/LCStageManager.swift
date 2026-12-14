@@ -210,7 +210,19 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
 
     /// v63: two-finger pinch resizes, two-finger drag moves (Zoe).
     private func applyTwoFingerTransform() {
-        guard isActive, let uuid = selectedUUID,
+        // v69: adjusting leaves stage into desktop window mode;
+        // latest adjustment overwrites previous memory (Zoe).
+        if isActive, let uuid = selectedUUID,
+           let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == uuid }),
+           let view = app.view {
+            let keep = view.frame
+            exit(restore: false)
+            view.frame = keep
+            view.isHidden = false
+            view.alpha = 1
+            savedFrames[uuid] = keep
+        }
+        guard let uuid = selectedUUID ?? MultitaskDockManager.shared.apps.last?.appUUID,
               let app = MultitaskDockManager.shared.apps
                 .first(where: { $0.appUUID == uuid }),
               let view = app.view, let window = keyWindow() else { return }
@@ -270,7 +282,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 }
             }
         }
-        let frame = savedFrames[app.appUUID] ?? centreFrame(in: window)
+        let frame = centreFrame(in: window) // v69 stage always default (Zoe)
         let wasHidden = app.view?.isHidden ?? false
         // No fullscreen ghost on swap (Zoe, v34): a hidden window
         // is placed at the centre frame before it becomes visible
