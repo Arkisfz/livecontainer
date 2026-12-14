@@ -200,9 +200,9 @@
     // v56: top drag pill to move the window when the window bar
     // is hidden on stage (Zoe: 没法移).
     self.dragPill = [[UIView alloc] initWithFrame:CGRectMake(
-        (self.view.frame.size.width - 72) / 2, 4, 72, 22)];
+        (self.view.frame.size.width - 72) / 2, self.view.frame.size.height - 26, 72, 22)];
     self.dragPill.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin |
-        UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleBottomMargin;
+        UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin;
     UIView *pillBar = [[UIView alloc] initWithFrame:CGRectMake(18, 8, 36, 5)];
     pillBar.backgroundColor = [UIColor.labelColor colorWithAlphaComponent:0.35];
     pillBar.layer.cornerRadius = 2.5;
