@@ -377,6 +377,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             } completion: { _ in ghost.removeFromSuperview() }
         }
         stageMinimized.remove(uuid)
+        app.view?.isHidden = true
         MultitaskDockManager.shared.closeWindow(app: app)
         deleteSnapshot(for: uuid)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
@@ -551,6 +552,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                   .first(where: { $0.appUUID == uuid }) else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         stageMinimized.remove(uuid)
+        app.view?.isHidden = true
         MultitaskDockManager.shared.closeWindow(app: app)
         deleteSnapshot(for: uuid)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
