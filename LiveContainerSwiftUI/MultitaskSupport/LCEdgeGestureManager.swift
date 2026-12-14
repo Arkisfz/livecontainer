@@ -196,6 +196,11 @@ import UIKit
 
     private override init() {
         super.init()
+        // v41: a stage session killed mid-flight (crash / update
+        // install) leaves LCStageActive set, which suppresses the
+        // guest edge funnel forever — gestures dead on next launch.
+        // Stage is never active at process start, so clear it.
+        LCUtils.appGroupUserDefault.set(false, forKey: "LCStageActive")
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(windowDidBecomeKey(_:)),
