@@ -458,6 +458,8 @@ static void LCEdgeFunnelTouchEnded(UITouch *touch) {
 
 static CGPoint LCStageLastCentroid = {0, 0};
 static CGFloat LCStageLastDistance = 0;
+static CGFloat LCStageLastDX = 0;
+static CGFloat LCStageLastDY = 0;
 static BOOL LCStageTwoFingerActive = NO;
 static NSTimeInterval LCStageLastTwoFingerTap = 0;
 static NSTimeInterval LCStageTwoFingerBeganAt = 0;
@@ -497,12 +499,17 @@ static void LCStageTwoFingerEvent(UIEvent *event) {
     if (LCStageTwoFingerActive && LCStageLastDistance > 10) {
         NSUserDefaults *d = LCEdgeSharedDefaults();
         [d setDouble:distance / LCStageLastDistance forKey:@"LCStagePinchScale"];
+        CGFloat dxDist = fabs(a.x - b.x), dyDist = fabs(a.y - b.y);
+        [d setDouble:(LCStageLastDX > 10 ? dxDist / LCStageLastDX : 1) forKey:@"LCStagePinchScaleX"];
+        [d setDouble:(LCStageLastDY > 10 ? dyDist / LCStageLastDY : 1) forKey:@"LCStagePinchScaleY"];
         [d setDouble:centroid.x - LCStageLastCentroid.x forKey:@"LCStageMoveX"];
         [d setDouble:centroid.y - LCStageLastCentroid.y forKey:@"LCStageMoveY"];
         LCEdgePostNotification(LCStageTransformNotification);
     }
     LCStageLastCentroid = centroid;
     LCStageLastDistance = distance;
+    LCStageLastDX = fabs(a.x - b.x);
+    LCStageLastDY = fabs(a.y - b.y);
     LCStageTwoFingerActive = YES;
 }
 

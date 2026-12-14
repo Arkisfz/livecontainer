@@ -222,10 +222,12 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         var frame = view.frame
         let ratio = frame.size.width / window.bounds.width
         let centre = CGPoint(x: frame.midX + dx * ratio, y: frame.midY + dy * ratio)
+        let scaleX = d.double(forKey: "LCStagePinchScaleX")
+        let scaleY = d.double(forKey: "LCStagePinchScaleY")
         frame.size.width = min(window.bounds.width,
-                               max(160, frame.size.width * scale))
+                               max(160, frame.size.width * (scaleX > 0.5 && scaleX < 2 ? scaleX : scale)))
         frame.size.height = min(window.bounds.height,
-                                max(160, frame.size.height * scale))
+                                max(160, frame.size.height * (scaleY > 0.5 && scaleY < 2 ? scaleY : scale)))
         frame.origin.x = centre.x - frame.size.width / 2
         frame.origin.y = centre.y - frame.size.height / 2
         view.frame = frame
