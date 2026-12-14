@@ -193,6 +193,7 @@ import UIKit
     /// window at that moment, restored by the next swipe.
     private var allWindowsMinimized = false
     private var lastActiveWindowUUID: String?
+    private var savedDesktopFrame: CGRect?
 
     private override init() {
         super.init()
@@ -1051,6 +1052,12 @@ import UIKit
             let uuid = lastActiveWindowUUID ?? apps.last?.appUUID
             log("desktop-toggle restore uuid=\(uuid ?? "nil")")
             if let uuid, dock.bringMultitaskViewToFront(uuid: uuid) {
+                if let frame = savedDesktopFrame,
+                   let app = dock.apps.first(where: { $0.appUUID == uuid }) {
+                    app.view?.frame = frame
+                    app.view?.isHidden = false
+                    app.view?.alpha = 1
+                }
                 log("desktop-toggle restore ok uuid=\(uuid)")
             } else if let fallback = apps.last?.appUUID, fallback != uuid {
                 log("desktop-toggle restore fallback uuid=\(fallback)")
@@ -1077,6 +1084,10 @@ import UIKit
         }
         lastActiveWindowUUID = currentUUID ?? currentWindowUUID()
             ?? lastSwitchedUUID ?? dock.apps.last?.appUUID
+        if let uuid = lastActiveWindowUUID,
+           let app = dock.apps.first(where: { $0.appUUID == uuid }) {
+            savedDesktopFrame = app.view?.frame
+        }
         log("switcher show-desktop count=\(dock.apps.count) lastActive=\(lastActiveWindowUUID ?? "nil")")
         for app in dock.apps {
             minimizeWindow(uuid: app.appUUID)
