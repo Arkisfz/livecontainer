@@ -499,7 +499,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
               let window = keyWindow() else { return }
         // v38: rapid taps overlapped ghost animations and flashed
         // a big window (Zoe) — one swap per 0.35 s, kill old ghost.
-        guard Date().timeIntervalSince(lastSwapAt) > 0.2 else { return }
+        guard Date().timeIntervalSince(lastSwapAt) > 0.12 else { return }
         lastSwapAt = Date()
         window.viewWithTag(9871)?.removeFromSuperview()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -516,7 +516,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         ghost.layer.cornerRadius = 16
         ghost.backgroundColor = UIColor(white: 0.08, alpha: 1)
         window.addSubview(ghost)
-        UIView.animate(withDuration: 0.22, delay: 0,
+        UIView.animate(withDuration: 0.16, delay: 0,
                        usingSpringWithDamping: 0.86,
                        initialSpringVelocity: 0.2,
                        options: [.curveEaseOut]) {
