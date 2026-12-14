@@ -369,6 +369,16 @@ static void LCEdgeFunnelTouchBegan(UITouch *touch, UIEvent *event) {
     // v36: on stage the centre window is operable — swipes on it
     // belong to the guest app, never to edge gestures (Zoe).
     // Leaving stage is rail/background swipe or blank tap (host).
+    // v73: tap any overlapping window brings it front (Zoe).
+    {
+        const char *home = getenv("HOME");
+        if (home) {
+            NSString *uuid = [[NSString stringWithUTF8String:home] lastPathComponent];
+            [LCEdgeSharedDefaults() setObject:uuid forKey:@"LCBringFrontUUID"];
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                CFSTR("com.kdt.livecontainer.window.bringfront"), NULL, NULL, true);
+        }
+    }
     if ([LCEdgeSharedDefaults() boolForKey:@"LCStageActive"]) return;
     if (!LCEdgeIsVirtualWindowMode()) return;
     UIWindow *window = touch.window;

@@ -57,6 +57,17 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 guard let observer else { return }
                 let manager = Unmanaged<LCStageManager>
                     .fromOpaque(observer).takeUnretainedValue()
+                DispatchQueue.main.async { manager.bringFrontFromGuest() }
+            },
+            "com.kdt.livecontainer.window.bringfront" as CFString,
+            nil, .deliverImmediately)
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque(),
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                let manager = Unmanaged<LCStageManager>
+                    .fromOpaque(observer).takeUnretainedValue()
                 DispatchQueue.main.async { manager.applyTwoFingerTransform() }
             },
             "com.kdt.livecontainer.stage.transform" as CFString,
@@ -245,6 +256,14 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         frame.origin.y = centre.y - frame.size.height / 2
         view.frame = frame
         savedFrames[uuid] = frame
+    }
+
+    private func bringFrontFromGuest() {
+        guard !isActive,
+              let uuid = LCUtils.appGroupUserDefault.string(forKey: "LCBringFrontUUID"),
+              let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == uuid }),
+              let view = app.view, !view.isHidden else { return }
+        view.superview?.bringSubviewToFront(view)
     }
 
     private func resetCentreFrame() {
