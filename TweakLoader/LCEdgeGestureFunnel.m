@@ -516,7 +516,7 @@ static void LCStageTwoFingerEvent(UIEvent *event) {
 static void LCEdgeFunnelEvent(UIEvent *event) {
     NSSet<UITouch *> *touches = event.allTouches;
     if (!touches.count) return;
-    LCStageTwoFingerEvent(event);
+    // v72: two-finger gestures removed (Zoe).
     for (UITouch *touch in touches) {
         switch (touch.phase) {
             case UITouchPhaseBegan:
