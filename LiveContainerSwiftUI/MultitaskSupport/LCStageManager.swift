@@ -520,6 +520,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
            let vc = decoratedVC(for: current) {
             vc.clearStageState()
             stageMinimized.insert(currentUUID)
+            current.view?.alpha = 0
             vc.minimizeWindow()
         }
         bringToCentre(thumb.app, in: window)
