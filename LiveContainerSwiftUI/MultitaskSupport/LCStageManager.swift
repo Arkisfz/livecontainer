@@ -68,6 +68,17 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 guard let observer else { return }
                 let manager = Unmanaged<LCStageManager>
                     .fromOpaque(observer).takeUnretainedValue()
+                DispatchQueue.main.async { manager.resetCentreFrame() }
+            },
+            "com.kdt.livecontainer.stage.reset" as CFString,
+            nil, .deliverImmediately)
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque(),
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                let manager = Unmanaged<LCStageManager>
+                    .fromOpaque(observer).takeUnretainedValue()
                 DispatchQueue.main.async { manager.reloadThumbnails() }
             },
             Self.snapshotDoneNotification as CFString,
@@ -219,6 +230,15 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         frame.origin.y = centre.y - frame.size.height / 2
         view.frame = frame
         savedFrames[uuid] = frame
+    }
+
+    private func resetCentreFrame() {
+        guard isActive, let uuid = selectedUUID,
+              let app = MultitaskDockManager.shared.apps
+                .first(where: { $0.appUUID == uuid }),
+              let view = app.view, let window = keyWindow() else { return }
+        savedFrames.removeValue(forKey: uuid)
+        UIView.animate(withDuration: 0.3) { view.frame = self.centreFrame(in: window) }
     }
 
     private func bringToCentre(_ app: DockAppModel, in window: UIWindow) {

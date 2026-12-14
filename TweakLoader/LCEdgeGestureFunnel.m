@@ -459,6 +459,8 @@ static void LCEdgeFunnelTouchEnded(UITouch *touch) {
 static CGPoint LCStageLastCentroid = {0, 0};
 static CGFloat LCStageLastDistance = 0;
 static BOOL LCStageTwoFingerActive = NO;
+static NSTimeInterval LCStageLastTwoFingerTap = 0;
+static NSTimeInterval LCStageTwoFingerBeganAt = 0;
 
 static void LCStageTwoFingerEvent(UIEvent *event) {
     if (![LCEdgeSharedDefaults() boolForKey:@"LCStageActive"]) {
@@ -469,7 +471,23 @@ static void LCStageTwoFingerEvent(UIEvent *event) {
         if (t.phase == UITouchPhaseBegan || t.phase == UITouchPhaseMoved ||
             t.phase == UITouchPhaseStationary) [active addObject:t];
     }
-    if (active.count != 2) { LCStageTwoFingerActive = NO; return; }
+    if (active.count != 2) {
+        // v64: two-finger double tap resets window (Zoe).
+        if (LCStageTwoFingerActive && LCStageTwoFingerBeganAt > 0 &&
+            [NSDate timeIntervalSinceReferenceDate] - LCStageTwoFingerBeganAt < 0.25) {
+            NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+            if (now - LCStageLastTwoFingerTap < 0.45) {
+                LCEdgePostNotification(@"com.kdt.livecontainer.stage.reset");
+                LCStageLastTwoFingerTap = 0;
+            } else {
+                LCStageLastTwoFingerTap = now;
+            }
+        }
+        LCStageTwoFingerActive = NO; return;
+    }
+    if (!LCStageTwoFingerActive) {
+        LCStageTwoFingerBeganAt = [NSDate timeIntervalSinceReferenceDate];
+    }
     UIWindow *window = active[0].window ?: [UIApplication sharedApplication].keyWindow;
     if (!window) return;
     CGPoint a = [active[0] locationInView:window];
