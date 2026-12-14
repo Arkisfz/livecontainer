@@ -1228,6 +1228,10 @@ import UIKit
         }
         if let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController {
             log("minimize called uuid=\(uuid)")
+            // v66: stage centre must not fire stage exit handler
+            // (it brought next app over desktop, Zoe).
+            if vc.isOnStage { vc.clearStageState() }
+            app.view?.isHidden = true
             vc.minimizeWindow()
             return
         }
