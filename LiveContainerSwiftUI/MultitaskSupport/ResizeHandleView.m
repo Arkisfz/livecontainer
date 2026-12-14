@@ -12,12 +12,12 @@
     // v45: native-style curved arc instead of the triangle (Zoe).
     CGFloat inset = 7;
     CGFloat radius = 16;
-    CGPoint center = CGPointMake(rect.size.width - inset,
-                                 rect.size.height - inset);
+    CGPoint center = CGPointMake(rect.size.width - inset - radius,
+                                 rect.size.height - inset - radius);
     UIBezierPath *arc = [UIBezierPath bezierPathWithArcCenter:center
                                                        radius:radius
-                                                   startAngle:M_PI
-                                                     endAngle:M_PI * 1.5
+                                                   startAngle:0
+                                                     endAngle:M_PI_2
                                                     clockwise:YES];
     arc.lineWidth = 3;
     arc.lineCapStyle = kCGLineCapRound;
