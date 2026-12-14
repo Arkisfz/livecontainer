@@ -24,6 +24,7 @@
 @property(nonatomic) BOOL stageWasMaximized;
 @property(nonatomic) CGRect stagePreviousFrame;
 @property(nonatomic) BOOL stageEntering;
+@property(nonatomic) UIView *dragPill;
 @end
 
 @implementation DecoratedAppSceneViewController
@@ -195,6 +196,21 @@
     self.resizeHandle.alpha = _isMaximized ? 0.0 : 1.0;
     [self.resizeHandle addGestureRecognizer:resizeGesture];
     [self.view addSubview:self.resizeHandle];
+
+    // v56: top drag pill to move the window when the window bar
+    // is hidden on stage (Zoe: 没法移).
+    self.dragPill = [[UIView alloc] initWithFrame:CGRectMake(
+        (self.view.frame.size.width - 72) / 2, 4, 72, 22)];
+    self.dragPill.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin |
+        UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleBottomMargin;
+    UIView *pillBar = [[UIView alloc] initWithFrame:CGRectMake(18, 8, 36, 5)];
+    pillBar.backgroundColor = [UIColor.labelColor colorWithAlphaComponent:0.35];
+    pillBar.layer.cornerRadius = 2.5;
+    [self.dragPill addSubview:pillBar];
+    UIPanGestureRecognizer *dragGesture = [[UIPanGestureRecognizer alloc]
+        initWithTarget:self action:@selector(moveWindow:)];
+    [self.dragPill addGestureRecognizer:dragGesture];
+    [self.view addSubview:self.dragPill];
     
     self.view.layer.borderWidth = 0.0;
     // v42: no white border like native cards — shadow separates.
@@ -882,6 +898,8 @@
         // Resize triangle: windowed only, not fullscreen/stage.
         self.resizeHandle.alpha = self.isMaximized ? 0 : (self.isOnStage ? 0.55 : 1);
         self.resizeHandle.userInteractionEnabled = !self.isMaximized;
+        self.dragPill.alpha = self.isMaximized ? 0 : 1;
+        self.dragPill.userInteractionEnabled = !self.isMaximized;
         CGFloat navBarHeight = hideWindowBar ? 0 : 44;
         self.navigationBar.alpha = hideWindowBar ? 0 : 1;
         self.navigationBar.hidden = hideWindowBar;
