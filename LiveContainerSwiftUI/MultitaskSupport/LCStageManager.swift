@@ -40,6 +40,8 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     private var stageMinimized = Set<String>()
     private var requestGeneration = 0
     private var lastSwapAt = Date.distantPast
+    /// v57: per-app stage frame remembered until the app closes (Zoe).
+    private var savedFrames: [String: CGRect] = [:]
 
     private static let snapshotRequestNotification =
         "com.kdt.livecontainer.switcher.snapshot.request"
@@ -211,7 +213,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 }
             }
         }
-        let frame = centreFrame(in: window)
+        let frame = savedFrames[app.appUUID] ?? centreFrame(in: window)
         let wasHidden = app.view?.isHidden ?? false
         // No fullscreen ghost on swap (Zoe, v34): a hidden window
         // is placed at the centre frame before it becomes visible
@@ -377,6 +379,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         stageMinimized.remove(uuid)
         app.view?.isHidden = true
         MultitaskDockManager.shared.closeWindow(app: app)
+        savedFrames.removeValue(forKey: uuid)
         deleteSnapshot(for: uuid)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
             guard let self, self.isActive, let window = self.keyWindow() else { return }
@@ -516,6 +519,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
            let current = MultitaskDockManager.shared.apps
                .first(where: { $0.appUUID == currentUUID }),
            let vc = decoratedVC(for: current) {
+            if let f = current.view?.frame { savedFrames[currentUUID] = f }
             vc.clearStageState()
             stageMinimized.insert(currentUUID)
             current.view?.isHidden = true
@@ -534,6 +538,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         stageMinimized.remove(uuid)
         app.view?.isHidden = true
         MultitaskDockManager.shared.closeWindow(app: app)
+        savedFrames.removeValue(forKey: uuid)
         deleteSnapshot(for: uuid)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
             guard let self, self.isActive else { return }
