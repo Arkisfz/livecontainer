@@ -207,7 +207,7 @@ typedef NS_ENUM(NSInteger, LCEdgeGuestAction) {
 
 static BOOL LCEdgeInsideVerticalBand(CGFloat y, CGFloat width, CGFloat height, NSString *zone) {
     if ([zone isEqualToString:@"full"]) return YES;
-    if ([zone isEqualToString:@"lower"]) return y >= height * (width < height ? 0.75 : 2.0 / 3.0);
+    if ([zone isEqualToString:@"lower"]) return y >= height * (2.0 / 3.0);
     return y >= height * 0.55 && y <= height * 0.93; // "middle" and any unknown value
 }
 
@@ -393,7 +393,7 @@ static void LCEdgeFunnelTouchBegan(UITouch *touch, UIEvent *event) {
     // (start below the screen midline), to stop accidental triggers.
     // The switch edge keeps the existing vertical-band rule.
     if (onDockEdge) {
-        if (location.y < height * (width < height ? 0.75 : 2.0 / 3.0)) {
+        if (location.y < height * (2.0 / 3.0)) {
             LCEdgeGuestLog(@"guest REJECT dock-above-midline");
             return;
         }

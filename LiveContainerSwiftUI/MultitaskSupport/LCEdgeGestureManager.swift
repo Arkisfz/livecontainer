@@ -928,7 +928,7 @@ import UIKit
     /// governs only the Show-Desktop toggle.
     private func isBelowMidline(y: CGFloat, width: CGFloat, height: CGFloat) -> Bool {
         // v44 (Zoe): portrait lower quarter, landscape lower third.
-        y >= height * (width < height ? 0.75 : 2.0 / 3.0)
+        y >= height * (2.0 / 3.0)
     }
 
     /// Vertical trigger band check for the gesture's start point.
@@ -944,7 +944,7 @@ import UIKit
         case "full":
             return true
         case "lower":
-            return y >= height * (width < height ? 0.75 : 2.0 / 3.0)
+            return y >= height * (2.0 / 3.0)
         default: // "middle" and any unknown value
             return y >= height * 0.55 && y <= height * 0.93
         }
