@@ -230,16 +230,17 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         let scale = d.double(forKey: "LCStagePinchScale")
         let dx = d.double(forKey: "LCStageMoveX")
         let dy = d.double(forKey: "LCStageMoveY")
-        guard scale > 0.5, scale < 2 else { return }
+        guard scale > 0.9, scale < 1.1 else { return }
+        let dampScale = 1 + (scale - 1) * 0.5
         var frame = view.frame
         let ratio = frame.size.width / window.bounds.width
         let centre = CGPoint(x: frame.midX + dx * ratio, y: frame.midY + dy * ratio)
         let scaleX = d.double(forKey: "LCStagePinchScaleX")
         let scaleY = d.double(forKey: "LCStagePinchScaleY")
         frame.size.width = min(window.bounds.width,
-                               max(160, frame.size.width * (scaleX > 0.5 && scaleX < 2 ? scaleX : scale)))
+                               max(160, frame.size.width * (scaleX > 0.9 && scaleX < 1.1 ? 1 + (scaleX - 1) * 0.5 : dampScale)))
         frame.size.height = min(window.bounds.height,
-                                max(160, frame.size.height * (scaleY > 0.5 && scaleY < 2 ? scaleY : scale)))
+                                max(160, frame.size.height * (scaleY > 0.9 && scaleY < 1.1 ? 1 + (scaleY - 1) * 0.5 : dampScale)))
         frame.origin.x = centre.x - frame.size.width / 2
         frame.origin.y = centre.y - frame.size.height / 2
         view.frame = frame
