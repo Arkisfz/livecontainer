@@ -966,8 +966,8 @@
         self.resetDot.alpha = 0;
         self.resetDot.userInteractionEnabled = !self.isMaximized;
         BOOL desktopWindow = !self.isMaximized && !self.isOnStage;
-        self.trafficCapsule.alpha = desktopWindow ? 1 : 0;
-        self.trafficCapsule.userInteractionEnabled = desktopWindow;
+        self.trafficCapsule.alpha = 0; // v75 original window bar (Zoe)
+        self.trafficCapsule.userInteractionEnabled = NO;
         if (desktopWindow) [self.view bringSubviewToFront:self.trafficCapsule];
         CGFloat navBarHeight = hideWindowBar ? 0 : 44;
         self.navigationBar.alpha = hideWindowBar ? 0 : 1;
