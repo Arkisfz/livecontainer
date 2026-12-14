@@ -196,8 +196,12 @@
     [self.resizeHandle addGestureRecognizer:resizeGesture];
     [self.view addSubview:self.resizeHandle];
     
-    self.view.layer.borderWidth = _isMaximized ? 0.0 : 0.5;
-    self.view.layer.borderColor = [UIColor.whiteColor colorWithAlphaComponent:0.22].CGColor;
+    self.view.layer.borderWidth = 0.0;
+    // v42: no white border like native cards — shadow separates.
+    self.view.layer.shadowColor = UIColor.blackColor.CGColor;
+    self.view.layer.shadowOpacity = 0.35;
+    self.view.layer.shadowRadius = 18;
+    self.view.layer.shadowOffset = CGSizeMake(0, 6);
     
     [self addChildViewController:_appSceneVC];
     [self.view insertSubview:_appSceneVC.view atIndex:0];
@@ -540,7 +544,7 @@
         self.isMaximized = NO;
         [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
             self.view.frame = newFrame;
-            self.view.layer.borderWidth = 0.5;
+            self.view.layer.borderWidth = 0;
             self.resizeHandle.alpha = 1;
             
             [self.appSceneVC updateSettingsWithBlock:updateSettingsBlock];
@@ -623,7 +627,7 @@
                             options:UIViewAnimationOptionCurveEaseInOut
                          animations:^{
             self.view.frame = frame;
-            self.view.layer.borderWidth = 0.5;
+            self.view.layer.borderWidth = 0;
             self.resizeHandle.alpha = 1;
             [self.view layoutIfNeeded];
         } completion:^(BOOL finished) {
