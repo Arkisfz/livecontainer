@@ -106,10 +106,10 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
 
     private func centreFrame(in window: UIWindow) -> CGRect {
         let bounds = window.bounds
-        let width = max(220, bounds.width - 116)
+        let width = max(220, bounds.width - 84)
         let aspect = bounds.width / max(1, bounds.height)
         let height = width / aspect
-        return CGRect(x: 100, y: window.safeAreaInsets.top + 54,
+        return CGRect(x: 72, y: window.safeAreaInsets.top + 54,
                       width: width, height: height)
     }
 
@@ -398,7 +398,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     }
 
     private func installRail(in window: UIWindow) {
-        let rail = UIView(frame: CGRect(x: 0, y: 0, width: 92,
+        let rail = UIView(frame: CGRect(x: 0, y: 0, width: 68,
                                         height: window.bounds.height))
         rail.autoresizingMask = [.flexibleHeight]
         rail.backgroundColor = .clear
@@ -432,12 +432,12 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         let ordered = orderedApps(currentUUID: selectedUUID)
             .filter { $0.appUUID != selectedUUID }
         let aspect = window.bounds.width / max(1, window.bounds.height)
-        let thumbWidth: CGFloat = 64
+        let thumbWidth: CGFloat = 48
         let thumbHeight = thumbWidth / aspect
         var y = window.safeAreaInsets.top + 54
         for app in ordered {
             let container = UIView(frame: CGRect(
-                x: 14, y: y, width: thumbWidth, height: thumbHeight + 22))
+                x: 8, y: y, width: thumbWidth, height: thumbHeight + 22))
             let image = UIImageView(frame: CGRect(
                 x: 0, y: 0, width: thumbWidth, height: thumbHeight))
             image.contentMode = .scaleAspectFit
@@ -446,6 +446,10 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             image.layer.masksToBounds = true
             image.layer.borderWidth = 0.5
             image.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
+            // v46: native-style tilted rail thumbnails (Zoe trial).
+            var tilt = CATransform3DIdentity
+            tilt.m34 = -1.0 / 220.0
+            image.layer.transform = CATransform3DRotate(tilt, 0.5, 0, 1, 0)
             container.addSubview(image)
 
             let icon = UIImageView(frame: CGRect(
@@ -489,7 +493,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             y += thumbHeight + 22 + 22
         }
         scroll.contentSize = CGSize(
-            width: 92, height: max(window.bounds.height, y + 32))
+            width: 68, height: max(window.bounds.height, y + 32))
         reloadThumbnails()
     }
 
