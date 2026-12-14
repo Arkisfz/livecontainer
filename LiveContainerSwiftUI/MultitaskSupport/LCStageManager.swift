@@ -237,15 +237,13 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             if let view = app.view {
                 if wasHidden { view.frame = frame }
                 view.isHidden = false
-                view.alpha = wasHidden ? 0 : 1
+                view.alpha = 1
                 view.transform = .identity
                 view.superview?.bringSubviewToFront(view)
             }
             clearMinimizedRecord(for: vc)
             vc.enterStage(withFrame: frame)
-            if wasHidden {
-                UIView.animate(withDuration: 0.22) { app.view?.alpha = 1 }
-            }
+
         }
         MultitaskDockManager.shared.bringDockToFront()
         if let rail { window.bringSubviewToFront(rail) }
@@ -520,7 +518,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
            let vc = decoratedVC(for: current) {
             vc.clearStageState()
             stageMinimized.insert(currentUUID)
-            current.view?.alpha = 0
+            current.view?.isHidden = true
             vc.minimizeWindow()
         }
         bringToCentre(thumb.app, in: window)
