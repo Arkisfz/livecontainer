@@ -57,6 +57,17 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 guard let observer else { return }
                 let manager = Unmanaged<LCStageManager>
                     .fromOpaque(observer).takeUnretainedValue()
+                DispatchQueue.main.async { manager.applyTwoFingerTransform() }
+            },
+            "com.kdt.livecontainer.stage.transform" as CFString,
+            nil, .deliverImmediately)
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque(),
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                let manager = Unmanaged<LCStageManager>
+                    .fromOpaque(observer).takeUnretainedValue()
                 DispatchQueue.main.async { manager.reloadThumbnails() }
             },
             Self.snapshotDoneNotification as CFString,
@@ -184,6 +195,30 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             }
             LCEdgeGestureManager.shared.noteSwitcherSelected(uuid: selected.appUUID)
         }
+    }
+
+    /// v63: two-finger pinch resizes, two-finger drag moves (Zoe).
+    private func applyTwoFingerTransform() {
+        guard isActive, let uuid = selectedUUID,
+              let app = MultitaskDockManager.shared.apps
+                .first(where: { $0.appUUID == uuid }),
+              let view = app.view, let window = keyWindow() else { return }
+        let d = LCUtils.appGroupUserDefault
+        let scale = d.double(forKey: "LCStagePinchScale")
+        let dx = d.double(forKey: "LCStageMoveX")
+        let dy = d.double(forKey: "LCStageMoveY")
+        guard scale > 0.5, scale < 2 else { return }
+        var frame = view.frame
+        let ratio = frame.size.width / window.bounds.width
+        let centre = CGPoint(x: frame.midX + dx * ratio, y: frame.midY + dy * ratio)
+        frame.size.width = min(window.bounds.width,
+                               max(160, frame.size.width * scale))
+        frame.size.height = min(window.bounds.height,
+                                max(160, frame.size.height * scale))
+        frame.origin.x = centre.x - frame.size.width / 2
+        frame.origin.y = centre.y - frame.size.height / 2
+        view.frame = frame
+        savedFrames[uuid] = frame
     }
 
     private func bringToCentre(_ app: DockAppModel, in window: UIWindow) {

@@ -35,6 +35,7 @@ static NSString *const LCEdgeGuestDismissDockNotification = @"com.kdt.livecontai
 // v28 card-switcher snapshot channel (must match LCAppSwitcherView.swift).
 static NSString *const LCSwitcherSnapshotRequestNotification = @"com.kdt.livecontainer.switcher.snapshot.request";
 static NSString *const LCSwitcherSnapshotDoneNotification = @"com.kdt.livecontainer.switcher.snapshot.done";
+static NSString *const LCStageTransformNotification = @"com.kdt.livecontainer.stage.transform";
 
 // MARK: - Constants (copied from LCEdgeGestureManager.swift —
 // keep the two files in sync when these change).
@@ -455,9 +456,42 @@ static void LCEdgeFunnelTouchEnded(UITouch *touch) {
     trackedIsEdgeGesture = NO;
 }
 
+static CGPoint LCStageLastCentroid = {0, 0};
+static CGFloat LCStageLastDistance = 0;
+static BOOL LCStageTwoFingerActive = NO;
+
+static void LCStageTwoFingerEvent(UIEvent *event) {
+    if (![LCEdgeSharedDefaults() boolForKey:@"LCStageActive"]) {
+        LCStageTwoFingerActive = NO; return;
+    }
+    NSMutableArray<UITouch *> *active = [NSMutableArray array];
+    for (UITouch *t in event.allTouches) {
+        if (t.phase == UITouchPhaseBegan || t.phase == UITouchPhaseMoved ||
+            t.phase == UITouchPhaseStationary) [active addObject:t];
+    }
+    if (active.count != 2) { LCStageTwoFingerActive = NO; return; }
+    UIWindow *window = active[0].window ?: [UIApplication sharedApplication].keyWindow;
+    if (!window) return;
+    CGPoint a = [active[0] locationInView:window];
+    CGPoint b = [active[1] locationInView:window];
+    CGPoint centroid = CGPointMake((a.x + b.x) / 2, (a.y + b.y) / 2);
+    CGFloat distance = hypot(a.x - b.x, a.y - b.y);
+    if (LCStageTwoFingerActive && LCStageLastDistance > 10) {
+        NSUserDefaults *d = LCEdgeSharedDefaults();
+        [d setDouble:distance / LCStageLastDistance forKey:@"LCStagePinchScale"];
+        [d setDouble:centroid.x - LCStageLastCentroid.x forKey:@"LCStageMoveX"];
+        [d setDouble:centroid.y - LCStageLastCentroid.y forKey:@"LCStageMoveY"];
+        LCEdgePostNotification(LCStageTransformNotification);
+    }
+    LCStageLastCentroid = centroid;
+    LCStageLastDistance = distance;
+    LCStageTwoFingerActive = YES;
+}
+
 static void LCEdgeFunnelEvent(UIEvent *event) {
     NSSet<UITouch *> *touches = event.allTouches;
     if (!touches.count) return;
+    LCStageTwoFingerEvent(event);
     for (UITouch *touch in touches) {
         switch (touch.phase) {
             case UITouchPhaseBegan:
