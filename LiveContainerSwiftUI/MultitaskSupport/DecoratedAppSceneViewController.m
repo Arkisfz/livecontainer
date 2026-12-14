@@ -221,8 +221,8 @@
         UIViewAutoresizingFlexibleTopMargin;
     // Mirror arc of the resize handle (Zoe: 做和右下角一样).
     CAShapeLayer *arc = [CAShapeLayer layer];
-    UIBezierPath *path = [UIBezierPath bezierPathWithArcCenter:CGPointMake(6, 38)
-        radius:20 startAngle:-M_PI_2 endAngle:0 clockwise:YES];
+    UIBezierPath *path = [UIBezierPath bezierPathWithArcCenter:CGPointMake(7, 37)
+        radius:16 startAngle:-M_PI_2 endAngle:0 clockwise:YES];
     arc.path = path.CGPath;
     arc.fillColor = UIColor.clearColor.CGColor;
     arc.strokeColor = [UIColor.labelColor colorWithAlphaComponent:0.55].CGColor;
