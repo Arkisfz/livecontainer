@@ -564,7 +564,10 @@
             [self updateMaximizedFrameWithSettings:settings];
         };
         [self updateOriginalFrame];
+        CGRect maxFrame = UIEdgeInsetsInsetRect(self.view.window.frame, self.view.window.safeAreaInsets);
         [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
+            // v55: expand from current position, no jump to centre first (Zoe).
+            self.view.frame = maxFrame;
             self.isMaximized = YES;
             [self updateVerticalConstraints];
             // 最大化时收起快捷栏: collapse the Dock while maximised.
