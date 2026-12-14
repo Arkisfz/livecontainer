@@ -219,11 +219,16 @@
     self.resetDot.frame = CGRectMake(0, self.view.frame.size.height - 44, 44, 44);
     self.resetDot.autoresizingMask = UIViewAutoresizingFlexibleRightMargin |
         UIViewAutoresizingFlexibleTopMargin;
-    UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(14, 14, 16, 16)];
-    dot.backgroundColor = [UIColor.labelColor colorWithAlphaComponent:0.35];
-    dot.layer.cornerRadius = 8;
-    dot.userInteractionEnabled = NO;
-    [self.resetDot addSubview:dot];
+    // Mirror arc of the resize handle (Zoe: 做和右下角一样).
+    CAShapeLayer *arc = [CAShapeLayer layer];
+    UIBezierPath *path = [UIBezierPath bezierPathWithArcCenter:CGPointMake(6, 38)
+        radius:20 startAngle:-M_PI_2 endAngle:0 clockwise:YES];
+    arc.path = path.CGPath;
+    arc.fillColor = UIColor.clearColor.CGColor;
+    arc.strokeColor = [UIColor.labelColor colorWithAlphaComponent:0.55].CGColor;
+    arc.lineWidth = 3;
+    arc.lineCap = kCALineCapRound;
+    [self.resetDot.layer addSublayer:arc];
     [self.resetDot addTarget:self action:@selector(resetWindowFrame)
             forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:self.resetDot];
