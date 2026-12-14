@@ -25,6 +25,7 @@
 @property(nonatomic) CGRect stagePreviousFrame;
 @property(nonatomic) BOOL stageEntering;
 @property(nonatomic) UIView *dragPill;
+@property(nonatomic) UIButton *resetDot;
 @end
 
 @implementation DecoratedAppSceneViewController
@@ -211,6 +212,21 @@
         initWithTarget:self action:@selector(moveWindow:)];
     [self.dragPill addGestureRecognizer:dragGesture];
     [self.view addSubview:self.dragPill];
+
+    // v59: bottom-left dot, mirror of resize arc — tap resets
+    // window size/position to stage default (Zoe).
+    self.resetDot = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.resetDot.frame = CGRectMake(0, self.view.frame.size.height - 44, 44, 44);
+    self.resetDot.autoresizingMask = UIViewAutoresizingFlexibleRightMargin |
+        UIViewAutoresizingFlexibleTopMargin;
+    UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(14, 14, 16, 16)];
+    dot.backgroundColor = [UIColor.labelColor colorWithAlphaComponent:0.35];
+    dot.layer.cornerRadius = 8;
+    dot.userInteractionEnabled = NO;
+    [self.resetDot addSubview:dot];
+    [self.resetDot addTarget:self action:@selector(resetWindowFrame)
+            forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:self.resetDot];
     
     self.view.layer.borderWidth = 0.0;
     // v42: no white border like native cards — shadow separates.
@@ -832,6 +848,22 @@
     }];
 }
 
+- (void)resetWindowFrame {
+    if (_isMaximized || !self.view.window) return;
+    CGRect bounds = self.view.window.bounds;
+    CGFloat width = MAX(220, bounds.size.width - 84);
+    CGFloat height = width * bounds.size.height / bounds.size.width;
+    CGRect frame = CGRectMake(72, MAX(self.view.window.safeAreaInsets.top + 8,
+        (bounds.size.height - height) / 2), width, height);
+    [UIView animateWithDuration:0.3 delay:0
+        options:UIViewAnimationOptionCurveEaseInOut animations:^{
+        self.view.frame = frame;
+        [self applyScalePolicyForCurrentFrame];
+        [self.view layoutIfNeeded];
+    } completion:nil];
+    [self updateOriginalFrame];
+}
+
 - (void)moveWindow:(UIPanGestureRecognizer*)sender {
     if(_isMaximized) return;
     
@@ -900,6 +932,8 @@
         self.resizeHandle.userInteractionEnabled = !self.isMaximized;
         self.dragPill.alpha = self.isMaximized ? 0 : 1;
         self.dragPill.userInteractionEnabled = !self.isMaximized;
+        self.resetDot.alpha = self.isMaximized ? 0 : 1;
+        self.resetDot.userInteractionEnabled = !self.isMaximized;
         CGFloat navBarHeight = hideWindowBar ? 0 : 44;
         self.navigationBar.alpha = hideWindowBar ? 0 : 1;
         self.navigationBar.hidden = hideWindowBar;
