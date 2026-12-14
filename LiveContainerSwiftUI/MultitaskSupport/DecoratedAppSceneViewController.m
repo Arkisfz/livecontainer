@@ -234,7 +234,7 @@
             forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:self.resetDot];
     // v69: native traffic-light capsule, bottom-left (Zoe A).
-    self.trafficCapsule = [[UIView alloc] initWithFrame:CGRectMake(8, self.view.frame.size.height - 44, 86, 36)];
+    self.trafficCapsule = [[UIView alloc] initWithFrame:CGRectMake(8, self.view.frame.size.height - 92, 86, 36)];
     self.trafficCapsule.autoresizingMask = UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin;
     self.trafficCapsule.backgroundColor = [UIColor colorWithWhite:0.22 alpha:0.88];
     self.trafficCapsule.layer.cornerRadius = 18;

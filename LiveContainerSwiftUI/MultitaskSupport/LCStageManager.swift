@@ -288,7 +288,16 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 let keep = self.selectedUUID.flatMap { uuid in
                     MultitaskDockManager.shared.apps.first { $0.appUUID == uuid }
                 }?.view?.frame
+                let others = self.stageMinimized
                 self.exit(restore: false)
+                // v74: desktop window mode shows other windows too.
+                for otherUUID in others {
+                    if let other = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == otherUUID }) {
+                        other.view?.isHidden = false
+                        other.view?.alpha = 1
+                        if let f = self.savedFrames[otherUUID] { other.view?.frame = f }
+                    }
+                }
                 if let keep, let uuid = self.selectedUUID ?? MultitaskDockManager.shared.apps.last?.appUUID,
                    let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == uuid }) {
                     app.view?.frame = keep
