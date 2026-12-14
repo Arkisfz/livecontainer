@@ -852,6 +852,14 @@
 }
 
 - (void)updateVerticalConstraints {
+    // v51: hide the window bar synchronously, not inside the
+    // 0.3s animation — it flashed during expand (Zoe).
+    BOOL stageBarNow = [NSUserDefaults.lcSharedDefaults boolForKey:@"LCStageShowWindowBar"];
+    if ((self.isOnStage && !stageBarNow) ||
+        (self.isMaximized && !self.isOnStage && !MultitaskDockManager.shared.isTaskbarOut)) {
+        self.navigationBar.hidden = YES;
+        self.navigationBar.alpha = 0;
+    }
     [self.view layoutIfNeeded];
     [UIView animateWithDuration:0.3 animations:^{
         BOOL bottomWindowBar = [NSUserDefaults.lcSharedDefaults boolForKey:@"LCMultitaskBottomWindowBar"];
