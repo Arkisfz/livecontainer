@@ -1057,6 +1057,12 @@ import UIKit
                     app.view?.frame = frame
                     app.view?.isHidden = false
                     app.view?.alpha = 1
+                    // v68: rapid toggle black screen guard (Zoe).
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        app.view?.frame = frame
+                        app.view?.isHidden = false
+                        app.view?.alpha = 1
+                    }
                 }
                 log("desktop-toggle restore ok uuid=\(uuid)")
             } else if let fallback = apps.last?.appUUID, fallback != uuid {
