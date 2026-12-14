@@ -109,7 +109,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         let width = max(220, bounds.width - 84)
         let aspect = bounds.width / max(1, bounds.height)
         let height = width / aspect
-        return CGRect(x: 72, y: window.safeAreaInsets.top + 54,
+        return CGRect(x: 72, y: max(window.safeAreaInsets.top + 8, (bounds.height - height) / 2),
                       width: width, height: height)
     }
 
