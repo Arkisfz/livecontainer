@@ -196,8 +196,8 @@
     [self.resizeHandle addGestureRecognizer:resizeGesture];
     [self.view addSubview:self.resizeHandle];
     
-    self.view.layer.borderWidth = _isMaximized ? 0.0 : 1.0;
-    self.view.layer.borderColor = UIColor.secondarySystemBackgroundColor.CGColor;
+    self.view.layer.borderWidth = _isMaximized ? 0.0 : 0.5;
+    self.view.layer.borderColor = [UIColor.whiteColor colorWithAlphaComponent:0.22].CGColor;
     
     [self addChildViewController:_appSceneVC];
     [self.view insertSubview:_appSceneVC.view atIndex:0];
@@ -540,7 +540,7 @@
         self.isMaximized = NO;
         [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
             self.view.frame = newFrame;
-            self.view.layer.borderWidth = 1;
+            self.view.layer.borderWidth = 0.5;
             self.resizeHandle.alpha = 1;
             
             [self.appSceneVC updateSettingsWithBlock:updateSettingsBlock];
@@ -623,7 +623,7 @@
                             options:UIViewAnimationOptionCurveEaseInOut
                          animations:^{
             self.view.frame = frame;
-            self.view.layer.borderWidth = 1;
+            self.view.layer.borderWidth = 0.5;
             self.resizeHandle.alpha = 1;
             [self.view layoutIfNeeded];
         } completion:^(BOOL finished) {

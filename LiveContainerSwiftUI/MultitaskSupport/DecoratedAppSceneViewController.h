@@ -25,6 +25,7 @@ API_AVAILABLE(ios(16.0))
 // Exposed so Swift (MultitaskDockManager) can close a window that
 // was left minimised longer than the auto-close time.
 - (void)closeWindow;
+- (void)maximizeWindow;
 - (void)updateVerticalConstraints;
 // Stage Manager (v31): the centre window stays live and operable.
 // enterStageWithFrame shrinks this window to the stage centre rect
