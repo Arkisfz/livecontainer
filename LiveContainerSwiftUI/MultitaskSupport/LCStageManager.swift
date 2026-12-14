@@ -264,8 +264,17 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             // Maximise leaves stage (window expands itself).
             // Minimise/close: bring the next rail app to centre;
             // only leave stage when nothing is left.
-            if reason == 0 {
+            if reason == 0 || reason == 3 {
+                // 3 = resized on stage, now desktop window mode.
+                let keep = self.selectedUUID.flatMap { uuid in
+                    MultitaskDockManager.shared.apps.first { $0.appUUID == uuid }
+                }?.view?.frame
                 self.exit(restore: false)
+                if let keep, let uuid = self.selectedUUID ?? MultitaskDockManager.shared.apps.last?.appUUID,
+                   let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == uuid }) {
+                    app.view?.frame = keep
+                    self.savedFrames[uuid] = keep
+                }
                 return
             }
             let leavingUUID = self.selectedUUID

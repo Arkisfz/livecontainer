@@ -913,6 +913,14 @@
     if (sender.state == UIGestureRecognizerStateEnded ||
         sender.state == UIGestureRecognizerStateCancelled) {
         [self applyScalePolicyForCurrentFrame];
+        // v71: release after resize -> desktop window mode (Zoe).
+        if (self.isOnStage && self.stageExitHandler) {
+            void (^handler)(NSInteger) = self.stageExitHandler;
+            self.isOnStage = NO;
+            self.stageExitHandler = nil;
+            handler(3);
+            [self updateVerticalConstraints];
+        }
     }
 }
 
@@ -951,7 +959,7 @@
         BOOL stageBar = [NSUserDefaults.lcSharedDefaults boolForKey:@"LCStageShowWindowBar"];
         BOOL hideWindowBar = (self.isOnStage && !stageBar) || (self.isMaximized && !self.isOnStage && !MultitaskDockManager.shared.isTaskbarOut);
         // Resize triangle: windowed only, not fullscreen/stage.
-        self.resizeHandle.alpha = self.isOnStage ? 0 : (self.isMaximized ? 0 : 1);
+        self.resizeHandle.alpha = self.isMaximized ? 0 : 1; // v71 arc back on stage
         self.resizeHandle.userInteractionEnabled = !self.isMaximized;
         self.dragPill.alpha = 0;
         self.dragPill.userInteractionEnabled = !self.isMaximized;
