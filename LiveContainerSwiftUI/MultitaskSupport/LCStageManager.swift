@@ -327,6 +327,25 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
               let app = MultitaskDockManager.shared.apps
                 .first(where: { $0.appUUID == uuid }) else { return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        // v39: close with a clean slide-up ghost instead of the
+        // guest window's own termination curl (Zoe video).
+        if let window = keyWindow(),
+           let url = snapshotURL(for: uuid),
+           let image = UIImage(contentsOfFile: url.path) {
+            let ghost = UIImageView(frame: centreFrame(in: window))
+            ghost.image = image
+            ghost.contentMode = .scaleAspectFill
+            ghost.clipsToBounds = true
+            ghost.layer.cornerRadius = 24
+            window.addSubview(ghost)
+            app.view?.alpha = 0
+            UIView.animate(withDuration: 0.3, delay: 0,
+                           options: [.curveEaseIn]) {
+                ghost.transform = CGAffineTransform(translationX: 0, y: -140)
+                    .scaledBy(x: 0.92, y: 0.92)
+                ghost.alpha = 0
+            } completion: { _ in ghost.removeFromSuperview() }
+        }
         stageMinimized.remove(uuid)
         MultitaskDockManager.shared.closeWindow(app: app)
         deleteSnapshot(for: uuid)
