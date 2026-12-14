@@ -574,9 +574,9 @@ import UIKit
             ? start.x <= Self.edgeZone
             : start.x >= width - Self.edgeZone
         if onDockEdge {
-            guard isBelowMidline(y: start.y, height: height) else { return }
+            guard isBelowMidline(y: start.y, width: width, height: height) else { return }
         } else {
-            guard isInsideVerticalBand(y: start.y, height: height) else { return }
+            guard isInsideVerticalBand(y: start.y, width: width, height: height) else { return }
         }
         let dx = current.x - start.x
         let dy = current.y - start.y
@@ -604,12 +604,12 @@ import UIKit
             ? start.x <= Self.edgeZone
             : start.x >= width - Self.edgeZone
         if onDockEdge {
-            guard isBelowMidline(y: start.y, height: height) else {
+            guard isBelowMidline(y: start.y, width: width, height: height) else {
                 log("ended dock-above-midline start=\(pointString(start))")
                 return
             }
         } else {
-            guard isInsideVerticalBand(y: start.y, height: height) else {
+            guard isInsideVerticalBand(y: start.y, width: width, height: height) else {
                 log("ended outside-band start=\(pointString(start)) zone=\(verticalZone)")
                 return
             }
@@ -712,8 +712,8 @@ import UIKit
         let onDockEdge = dockEdgeIsLeft
             ? location.x <= Self.edgeZone
             : location.x >= width - Self.edgeZone
-        let dockStartOK = onDockEdge && isBelowMidline(y: location.y, height: height)
-        let switchStartOK = !onDockEdge && isInsideVerticalBand(y: location.y, height: height)
+        let dockStartOK = onDockEdge && isBelowMidline(y: location.y, width: width, height: height)
+        let switchStartOK = !onDockEdge && isInsideVerticalBand(y: location.y, width: width, height: height)
         guard inEdgeZone, dockStartOK || switchStartOK else { return }
         // The touch's own .view is not set yet at sendEvent time
         // (hit-testing happens inside UIWindow.sendEvent:, which runs
@@ -926,8 +926,9 @@ import UIKit
     /// screen (start below the screen midline), to stop accidental
     /// triggers. Independent of the trigger-zone setting, which
     /// governs only the Show-Desktop toggle.
-    private func isBelowMidline(y: CGFloat, height: CGFloat) -> Bool {
-        y > height * 0.5
+    private func isBelowMidline(y: CGFloat, width: CGFloat, height: CGFloat) -> Bool {
+        // v44 (Zoe): portrait lower quarter, landscape lower third.
+        y >= height * (width < height ? 0.75 : 2.0 / 3.0)
     }
 
     /// Vertical trigger band check for the gesture's start point.
@@ -938,12 +939,12 @@ import UIKit
     /// setting governs the Show-Desktop toggle; the Dock gesture
     /// uses its own rule instead (v23: below the screen midline),
     /// not this band.
-    private func isInsideVerticalBand(y: CGFloat, height: CGFloat) -> Bool {
+    private func isInsideVerticalBand(y: CGFloat, width: CGFloat, height: CGFloat) -> Bool {
         switch verticalZone {
         case "full":
             return true
         case "lower":
-            return y >= height * 0.7 && y <= height * 0.9
+            return y >= height * (width < height ? 0.75 : 2.0 / 3.0)
         default: // "middle" and any unknown value
             return y >= height * 0.55 && y <= height * 0.93
         }
@@ -1327,13 +1328,13 @@ import UIKit
         // v23: Dock-edge touches fire only below the screen midline
         // (lower half); the switch edge keeps the band check.
         if onDockEdge {
-            if !isBelowMidline(y: location.y, height: window.bounds.height) {
+            if !isBelowMidline(y: location.y, width: window.bounds.width, height: window.bounds.height) {
                 if inEdgeZone {
                     log("shouldReceive REJECT dock-above-midline at=\(pointString(location)) view=\(viewName)")
                 }
                 return false
             }
-        } else if !isInsideVerticalBand(y: location.y, height: window.bounds.height) {
+        } else if !isInsideVerticalBand(y: location.y, width: window.bounds.width, height: window.bounds.height) {
             if inEdgeZone {
                 log("shouldReceive REJECT outside-band at=\(pointString(location)) zone=\(verticalZone) view=\(viewName)")
             }
