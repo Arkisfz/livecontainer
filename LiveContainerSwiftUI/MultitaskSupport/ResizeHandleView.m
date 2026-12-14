@@ -1,21 +1,27 @@
-//
-//  ResizeHandleView.m
-//  LiveContainer
-//
-//  Created by Duy Tran on 2/6/25.
-//
 #import "ResizeHandleView.h"
 
 @implementation ResizeHandleView
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
-    self.layer.masksToBounds = YES;
+    self.backgroundColor = UIColor.clearColor;
+    self.opaque = NO;
     self.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleTopMargin;
-    UIView *backgroundView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, frame.size.width*sqrt(2), frame.size.height*sqrt(2))];
-    backgroundView.backgroundColor = [UIColor colorWithWhite:1 alpha:0.2];
-    backgroundView.center = CGPointMake(frame.size.width, frame.size.height);
-    backgroundView.transform = CGAffineTransformMakeRotation(M_PI_4);
-    [self addSubview:backgroundView];
     return self;
+}
+- (void)drawRect:(CGRect)rect {
+    // v45: native-style curved arc instead of the triangle (Zoe).
+    CGFloat inset = 7;
+    CGFloat radius = 16;
+    CGPoint center = CGPointMake(rect.size.width - inset - radius + 10,
+                                 rect.size.height - inset - radius + 10);
+    UIBezierPath *arc = [UIBezierPath bezierPathWithArcCenter:center
+                                                       radius:radius
+                                                   startAngle:M_PI_4 * 0.15
+                                                     endAngle:M_PI_2 - M_PI_4 * 0.15
+                                                    clockwise:YES];
+    arc.lineWidth = 3;
+    arc.lineCapStyle = kCGLineCapRound;
+    [[UIColor.labelColor colorWithAlphaComponent:0.55] setStroke];
+    [arc stroke];
 }
 @end
