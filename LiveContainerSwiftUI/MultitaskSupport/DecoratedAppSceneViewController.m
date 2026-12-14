@@ -865,7 +865,7 @@
         BOOL stageBar = [NSUserDefaults.lcSharedDefaults boolForKey:@"LCStageShowWindowBar"];
         BOOL hideWindowBar = (self.isOnStage && !stageBar) || (self.isMaximized && !self.isOnStage && !MultitaskDockManager.shared.isTaskbarOut);
         // Resize triangle: windowed only, not fullscreen/stage.
-        self.resizeHandle.alpha = self.isMaximized ? 0 : 1;
+        self.resizeHandle.alpha = self.isMaximized ? 0 : (self.isOnStage ? 0.55 : 1);
         self.resizeHandle.userInteractionEnabled = !self.isMaximized;
         CGFloat navBarHeight = hideWindowBar ? 0 : 44;
         self.navigationBar.alpha = hideWindowBar ? 0 : 1;

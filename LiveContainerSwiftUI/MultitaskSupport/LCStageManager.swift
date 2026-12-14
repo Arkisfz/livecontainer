@@ -297,8 +297,45 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     /// centre window) shows the desktop — same direction that
     /// opened stage. Centre-window swipes belong to the app.
     @objc private func stagePanned(_ gesture: UIPanGestureRecognizer) {
-        guard isActive, gesture.state == .changed else { return }
+        guard isActive else { return }
         let t = gesture.translation(in: gesture.view)
+        // v39 follow-finger close (native, restrained): centre
+        // window tracks the finger up from the blank below it;
+        // release past threshold closes, else springs back.
+        if let window = keyWindow(),
+           let uuid = selectedUUID,
+           let app = MultitaskDockManager.shared.apps
+               .first(where: { $0.appUUID == uuid }),
+           let view = app.view {
+            let startY = gesture.location(in: nil).y - t.y
+            if startY > centreFrame(in: window).maxY {
+                switch gesture.state {
+                case .changed:
+                    let dy = min(0, t.y)
+                    let scale = max(0.96, 1 + dy / 3000)
+                    view.transform = CGAffineTransform(translationX: 0, y: dy)
+                        .scaledBy(x: scale, y: scale)
+                    return
+                case .ended, .cancelled:
+                    let velocity = gesture.velocity(in: gesture.view).y
+                    if t.y < -70 || velocity < -600 {
+                        view.transform = .identity
+                        closeCentre()
+                    } else {
+                        UIView.animate(withDuration: 0.42, delay: 0,
+                                       usingSpringWithDamping: 0.82,
+                                       initialSpringVelocity: 0.4,
+                                       options: [.curveEaseOut]) {
+                            view.transform = .identity
+                        }
+                    }
+                    return
+                default:
+                    return
+                }
+            }
+        }
+        guard gesture.state == .changed else { return }
         // Only a swipe starting at the physical screen edge
         // counts (Zoe, v36) — the centre window's own edge is
         // the guest app's back gesture, never ours.
@@ -307,13 +344,6 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         // Swipe up from the blank below the centre window closes
         // the centre app (Zoe, v36); next rail app takes centre,
         // or stage exits when nothing is left.
-        if let window = keyWindow(),
-           start.y > centreFrame(in: window).maxY,
-           t.y < -40, abs(t.y) > abs(t.x) * 1.5 {
-            gesture.state = .cancelled
-            closeCentre()
-            return
-        }
         guard start.x <= 44 else { return }
         guard t.x > 40, abs(t.x) > abs(t.y) * 1.5 else { return }
         gesture.state = .cancelled
@@ -456,7 +486,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             container.isUserInteractionEnabled = true
             scroll.addSubview(container)
             thumbs.append((app, container, image))
-            y += thumbHeight + 22 + 16
+            y += thumbHeight + 22 + 22
         }
         scroll.contentSize = CGSize(
             width: 92, height: max(window.bounds.height, y + 32))
@@ -487,7 +517,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         ghost.backgroundColor = UIColor(white: 0.08, alpha: 1)
         window.addSubview(ghost)
         UIView.animate(withDuration: 0.32, delay: 0,
-                       usingSpringWithDamping: 0.88,
+                       usingSpringWithDamping: 0.86,
                        initialSpringVelocity: 0.2,
                        options: [.curveEaseOut]) {
             ghost.frame = centre
