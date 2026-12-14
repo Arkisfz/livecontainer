@@ -364,7 +364,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
            let image = UIImage(contentsOfFile: url.path) {
             let ghost = UIImageView(frame: centreFrame(in: window))
             ghost.image = image
-            ghost.contentMode = .scaleAspectFill
+            ghost.contentMode = .scaleAspectFit
             ghost.clipsToBounds = true
             ghost.layer.cornerRadius = 24
             window.addSubview(ghost)
