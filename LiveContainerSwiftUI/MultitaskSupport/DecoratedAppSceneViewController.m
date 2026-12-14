@@ -895,6 +895,19 @@
 
     self.view.center = CGPointMake(self.view.center.x + point.x, self.view.center.y + point.y);
     [self updateOriginalFrame];
+    // v76: drag to top/bottom edge = split half (zContainer idea).
+    if (sender.state == UIGestureRecognizerStateEnded && self.view.window) {
+        CGRect bounds = self.view.window.bounds;
+        CGRect frame = self.view.frame;
+        if (frame.origin.y < 40) {
+            frame = CGRectMake(0, 0, bounds.size.width, bounds.size.height / 2);
+        } else if (CGRectGetMaxY(frame) > bounds.size.height - 40) {
+            frame = CGRectMake(0, bounds.size.height / 2, bounds.size.width, bounds.size.height / 2);
+        } else { return; }
+        [UIView animateWithDuration:0.25 animations:^{ self.view.frame = frame; }];
+        [self updateOriginalFrame];
+        [self applyScalePolicyForCurrentFrame];
+    }
 }
 
 - (void)resizeWindow:(UIPanGestureRecognizer*)sender {
