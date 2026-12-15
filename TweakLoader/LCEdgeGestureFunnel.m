@@ -35,7 +35,6 @@ static NSString *const LCEdgeGuestDismissDockNotification = @"com.kdt.livecontai
 // v28 card-switcher snapshot channel (must match LCAppSwitcherView.swift).
 static NSString *const LCSwitcherSnapshotRequestNotification = @"com.kdt.livecontainer.switcher.snapshot.request";
 static NSString *const LCSwitcherSnapshotDoneNotification = @"com.kdt.livecontainer.switcher.snapshot.done";
-static NSString *const LCStageTransformNotification = @"com.kdt.livecontainer.stage.transform";
 
 // MARK: - Constants (copied from LCEdgeGestureManager.swift —
 // keep the two files in sync when these change).

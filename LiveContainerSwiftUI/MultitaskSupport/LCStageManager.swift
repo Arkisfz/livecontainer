@@ -80,10 +80,6 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             },
             "com.kdt.livecontainer.window.bringfront" as CFString,
             nil, .deliverImmediately)
-            "com.kdt.livecontainer.stage.transform" as CFString,
-            nil, .deliverImmediately)
-            "com.kdt.livecontainer.stage.reset" as CFString,
-            nil, .deliverImmediately)
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
             Unmanaged.passUnretained(self).toOpaque(),
@@ -370,15 +366,6 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
               let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == uuid }),
               let view = app.view, !view.isHidden else { return }
         view.superview?.bringSubviewToFront(view)
-    }
-
-    private func resetCentreFrame() {
-        guard isActive, let uuid = selectedUUID,
-              let app = MultitaskDockManager.shared.apps
-                .first(where: { $0.appUUID == uuid }),
-              let view = app.view, let window = keyWindow() else { return }
-        savedFrames.removeValue(forKey: uuid)
-        UIView.animate(withDuration: 0.3) { view.frame = self.centreFrame(in: window) }
     }
 
     private func bringToCentre(_ app: DockAppModel, in window: UIWindow) {
