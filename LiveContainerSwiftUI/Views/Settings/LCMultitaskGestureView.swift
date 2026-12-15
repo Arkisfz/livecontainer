@@ -65,7 +65,7 @@ struct LCMultitaskGestureView: View {
     // Dock-edge presentation (v28): system-style cards by default,
     // original taskbar still selectable. Read live by
     // LCEdgeGestureManager and mirrored to guest processes.
-    @AppStorage("LCEdgeDockGestureStyle") var dockGestureStyle = "cards"
+    @AppStorage("LCEdgeDockGestureStyle") var dockGestureStyle = "stage"
 
     // Taskbar (Dock) gesture (v16): the Dock has NO switch and NO
     // sensitivity of its own — it uses the ORIGINAL Dock's edge

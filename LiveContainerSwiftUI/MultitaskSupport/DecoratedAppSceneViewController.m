@@ -118,7 +118,7 @@
     closeButton.tintColor = [UIColor systemRedColor];
     
     NSArray *barButtonItems = @[closeButton, self.maximizeButton, minimizeButton];
-    if([NSUserDefaults.lcSharedDefaults boolForKey:@"LCMultitaskBottomWindowBar"]) {
+    if([NSUserDefaults.lcSharedDefaults objectForKey:@"LCMultitaskBottomWindowBar"] == nil ? YES : [NSUserDefaults.lcSharedDefaults boolForKey:@"LCMultitaskBottomWindowBar"]]) {
         // resize handle overlaps the close button, so put the buttons on the left
         self.navigationItem.leftBarButtonItems = barButtonItems;
     } else {
@@ -173,7 +173,7 @@
     CGRect contentFrame = CGRectMake(0, 0, self.view.frame.size.width, self.view.frame.size.height - navBarHeight);
     UIView *fixedPositionContentView = [[UIView alloc] initWithFrame:contentFrame];
     self.contentView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    if([NSUserDefaults.lcSharedDefaults boolForKey:@"LCMultitaskBottomWindowBar"]) {
+    if([NSUserDefaults.lcSharedDefaults objectForKey:@"LCMultitaskBottomWindowBar"] == nil ? YES : [NSUserDefaults.lcSharedDefaults boolForKey:@"LCMultitaskBottomWindowBar"]]) {
         [self.view insertArrangedSubview:fixedPositionContentView atIndex:0];
     } else {
         [self.view addArrangedSubview:fixedPositionContentView];
@@ -353,6 +353,9 @@
 }
 
 - (void)saveWindowGeometry {
+    // v80: never persist stage centre frame over desktop/split
+    // geometry (Zoe: 记住窗口位置与手势记录冲突).
+    if (self.isOnStage) return;
     if (![self multitaskBoolSetting:@"LCRememberWindowPosition" defaultValue:YES]) return;
     NSString *bundleId = self.appSceneVC.bundleId;
     if (bundleId.length == 0) return;
@@ -962,7 +965,7 @@
     }
     [self.view layoutIfNeeded];
     [UIView animateWithDuration:0.3 animations:^{
-        BOOL bottomWindowBar = [NSUserDefaults.lcSharedDefaults boolForKey:@"LCMultitaskBottomWindowBar"];
+        BOOL bottomWindowBar = [NSUserDefaults.lcSharedDefaults objectForKey:@"LCMultitaskBottomWindowBar"] == nil ? YES : [NSUserDefaults.lcSharedDefaults boolForKey:@"LCMultitaskBottomWindowBar"]];
         // v16: the title bar follows the DOCK, not a panel. Maximised
         // + Dock out = window fullscreen (title bar shown, so the
         // user sees the window controls while picking from the
@@ -1024,7 +1027,7 @@
 }
 
 - (UIEdgeInsets)updateMaximizedSafeAreaWithSettings:(UIMutableApplicationSceneSettings *)settings {
-    BOOL bottomWindowBar = [NSUserDefaults.lcSharedDefaults boolForKey:@"LCMultitaskBottomWindowBar"];
+    BOOL bottomWindowBar = [NSUserDefaults.lcSharedDefaults objectForKey:@"LCMultitaskBottomWindowBar"] == nil ? YES : [NSUserDefaults.lcSharedDefaults boolForKey:@"LCMultitaskBottomWindowBar"]];
     UIEdgeInsets safeAreaInsets = self.view.window.safeAreaInsets;
     if(self.navigationBar.hidden) {
         settings.peripheryInsets = safeAreaInsets;

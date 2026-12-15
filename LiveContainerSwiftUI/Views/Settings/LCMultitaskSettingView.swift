@@ -27,7 +27,7 @@ struct LCMultitaskSettingView: View {
     @AppStorage("LCMultitaskMode", store: LCUtils.appGroupUserDefault) var multitaskMode: MultitaskMode = .virtualWindow
     @AppStorage("LCLaunchInMultitaskMode") var launchInMultitaskMode = true
     @AppStorage("LCLaunchMultitaskMaximized") var launchMultitaskMaximized = true
-    @AppStorage("LCMultitaskBottomWindowBar", store: LCUtils.appGroupUserDefault) var bottomWindowBar = false
+    @AppStorage("LCMultitaskBottomWindowBar", store: LCUtils.appGroupUserDefault) var bottomWindowBar = true
     @AppStorage("LCStageShowWindowBar", store: LCUtils.appGroupUserDefault) var stageShowWindowBar = false
     @AppStorage("LCAutoEndPiP", store: LCUtils.appGroupUserDefault) var autoEndPiP = false
     @AppStorage("LCSkipTerminatedScreen", store: LCUtils.appGroupUserDefault) var skipTerminatedScreen = false
@@ -51,7 +51,7 @@ struct LCMultitaskSettingView: View {
     @AppStorage("LCDefaultWindowScale", store: LCUtils.appGroupUserDefault) var defaultScale: Double = 100
     // Minimise auto-close: wired (see MultitaskDockManager).
     @AppStorage("LCMinAutoCloseEnabled", store: LCUtils.appGroupUserDefault) var autoCloseEnabled = true
-    @AppStorage("LCMinAutoCloseMinutes", store: LCUtils.appGroupUserDefault) var autoCloseMinutes: Double = 10
+    @AppStorage("LCMinAutoCloseMinutes", store: LCUtils.appGroupUserDefault) var autoCloseMinutes: Double = 30
 
     @State private var searchText = ""
 

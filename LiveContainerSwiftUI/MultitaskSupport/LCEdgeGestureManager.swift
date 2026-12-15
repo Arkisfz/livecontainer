@@ -410,8 +410,8 @@ import UIKit
     /// Dock-edge style (v28): "cards" (default), "stage" grid, or
     /// "taskbar" for the original Dock.
     private var dockGestureStyle: String {
-        let value = UserDefaults.standard.string(forKey: Self.dockGestureStyleKey) ?? "cards"
-        return (value == "taskbar" || value == "stage") ? value : "cards"
+        let value = UserDefaults.standard.string(forKey: Self.dockGestureStyleKey) ?? "stage"
+        return (value == "taskbar" || value == "cards") ? value : "stage"
     }
 
     // MARK: - Diagnostics (v12)
@@ -1012,7 +1012,7 @@ import UIKit
             lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
             log("stage show-desktop via desktop-edge")
             let selected = LCStageManager.shared.selectedUUID
-            LCStageManager.shared.exit(restore: false)
+            LCStageManager.shared.exit(restore: false, preserveDesktop: true)
             showDesktopFromSwitcher(currentUUID: selected)
             return
         }
@@ -1191,7 +1191,7 @@ import UIKit
             lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
             log("stage show-desktop via dock-edge")
             let selected = LCStageManager.shared.selectedUUID
-            LCStageManager.shared.exit(restore: false)
+            LCStageManager.shared.exit(restore: false, preserveDesktop: true)
             showDesktopFromSwitcher(currentUUID: selected)
             return
         }

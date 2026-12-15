@@ -61,6 +61,11 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         NotificationCenter.default.addObserver(
             self, selector: #selector(refreshSplitDivider),
             name: Notification.Name("LCSplitChanged"), object: nil)
+        // v80: lock/unlock re-layouts windows and breaks split;
+        // reapply recorded split frames on becoming active (Zoe).
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(reapplySplitOnForeground),
+            name: UIApplication.didBecomeActiveNotification, object: nil)
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
             Unmanaged.passUnretained(self).toOpaque(),
@@ -206,7 +211,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     /// how it was before stage; without, its frame is left as the
     /// caller (title-bar maximise/minimise/close, desktop toggle)
     /// is already handling it.
-    func exit(restore: Bool) {
+    func exit(restore: Bool, preserveDesktop: Bool = false) {
         guard isActive else { return }
         isActive = false
         LCUtils.appGroupUserDefault.set(false, forKey: "LCStageActive")
@@ -232,7 +237,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         })
 
         if let selected, let vc = decoratedVC(for: selected) {
-            if restore && !stageAdjusted && !desktopFrames.isEmpty {
+            if (restore || preserveDesktop) && !stageAdjusted && !desktopFrames.isEmpty {
                 // Back to the exact desktop layout (incl. split
                 // ratio); stage default never overwrote it.
                 vc.clearStageState()
@@ -295,6 +300,20 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
 
     /// v77: draggable centre line between two stacked split
     /// windows adjusts the ratio (Zoe, zContainer reference).
+    @objc private func reapplySplitOnForeground() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self, !self.isActive else { return }
+            for (uuid, frame) in self.savedFrames {
+                if let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == uuid }),
+                   let view = app.view, !view.isHidden {
+                    view.frame = frame
+                    self.decoratedVC(for: app)?.applyScalePolicyForCurrentFrame()
+                }
+            }
+            self.refreshSplitDivider()
+        }
+    }
+
     @objc func refreshSplitDivider() {
         DispatchQueue.main.async { [weak self] in
             guard let self, !self.isActive, let window = self.keyWindow() else {

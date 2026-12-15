@@ -986,7 +986,7 @@ class AppInfoProvider {
             ? true : defaults.bool(forKey: "LCMinAutoCloseEnabled")
         guard autoCloseEnabled else { return false }
         let minutes = defaults.double(forKey: "LCMinAutoCloseMinutes")
-        let limit = (minutes > 0 ? minutes : 10) * 60
+        let limit = (minutes > 0 ? minutes : 30) * 60
         guard let at = minimizedAt(bundleId: bundleId) else { return false }
         return Date().timeIntervalSince1970 - at > limit
     }
