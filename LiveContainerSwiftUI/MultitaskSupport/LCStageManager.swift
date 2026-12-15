@@ -336,11 +336,26 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 divider.addSubview(pill)
                 divider.addGestureRecognizer(UIPanGestureRecognizer(
                     target: self, action: #selector(self.splitDividerPanned(_:))))
+                // v98 Zoe: tap junction restores split after
+                // system interruption.
+                divider.addGestureRecognizer(UITapGestureRecognizer(
+                    target: self, action: #selector(self.splitDividerTapped)))
                 window.addSubview(divider)
             }
             window.bringSubviewToFront(divider)
             self.splitDivider = divider
         }
+    }
+
+    @objc private func splitDividerTapped() {
+        for (uuid, frame) in savedFrames {
+            if let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == uuid }),
+               let view = app.view {
+                view.isHidden = false; view.alpha = 1; view.frame = frame
+                decoratedVC(for: app)?.applyScalePolicyForCurrentFrame()
+            }
+        }
+        refreshSplitDivider()
     }
 
     @objc private func splitDividerPanned(_ gesture: UIPanGestureRecognizer) {
