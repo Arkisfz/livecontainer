@@ -315,8 +315,22 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                let topFrame = self.savedFrames[top.0],
                let bottomFrame = self.savedFrames[bottom.0],
                abs(topFrame.maxY - bottomFrame.minY) < 60 {
-                top.1.frame = topFrame
-                bottom.1.frame = bottomFrame
+                // Small overlap snaps back; dragging far (>120pt
+                // from recorded place) exits split on purpose.
+                let topMoved = abs(top.1.frame.minY - topFrame.minY)
+                    + abs(top.1.frame.minX - topFrame.minX)
+                let bottomMoved = abs(bottom.1.frame.minY - bottomFrame.minY)
+                    + abs(bottom.1.frame.minX - bottomFrame.minX)
+                if topMoved <= 120 && bottomMoved <= 120 {
+                    top.1.frame = topFrame
+                    bottom.1.frame = bottomFrame
+                } else {
+                    self.savedFrames.removeValue(forKey: top.0)
+                    self.savedFrames.removeValue(forKey: bottom.0)
+                    self.splitDivider?.removeFromSuperview()
+                    self.splitDivider = nil
+                    return
+                }
             }
             guard abs(top.1.frame.maxY - bottom.1.frame.minY) < 60,
                   top.1.frame.minY < 80,
