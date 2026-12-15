@@ -40,6 +40,8 @@ API_AVAILABLE(ios(16.0))
 @property(nonatomic, copy) void (^stageExitHandler)(NSInteger reason);
 - (void)enterStageWithFrame:(CGRect)frame;
 - (void)exitStageRestore;
+- (void)applyScalePolicyForCurrentFrame;
+- (void)updateOriginalFrame;
 - (void)clearStageState;
 @property(nonatomic, copy) void (^pidAvailableHandler)(NSNumber *pid, NSError *error);
 @end

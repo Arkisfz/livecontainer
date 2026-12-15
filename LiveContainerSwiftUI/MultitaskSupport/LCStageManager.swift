@@ -42,6 +42,14 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     private var lastSwapAt = Date.distantPast
     /// v57: per-app stage frame remembered until the app closes (Zoe).
     private var savedFrames: [String: CGRect] = [:]
+    /// v77: desktop frames captured on entering stage; stage
+    /// default size must not overwrite them unless the user
+    /// resizes on stage (Zoe).
+    private var desktopFrames: [String: CGRect] = [:]
+    private var stageAdjusted = false
+    private var splitDivider: UIView?
+    private var splitTopUUID: String?
+    private var splitBottomUUID: String?
 
     private static let snapshotRequestNotification =
         "com.kdt.livecontainer.switcher.snapshot.request"
@@ -50,6 +58,9 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
 
     private override init() {
         super.init()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(refreshSplitDivider),
+            name: Notification.Name("LCSplitChanged"), object: nil)
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
             Unmanaged.passUnretained(self).toOpaque(),
@@ -157,6 +168,17 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         let ordered = orderedApps(currentUUID: currentUUID)
         guard let selected = ordered.first, let window = keyWindow() else { return false }
 
+        // Capture desktop layout before stage default size
+        // replaces it; only a resize on stage overwrites (Zoe v77).
+        desktopFrames = [:]
+        stageAdjusted = false
+        for app in ordered {
+            if let view = app.view, !view.isHidden {
+                desktopFrames[app.appUUID] = view.frame
+                savedFrames[app.appUUID] = view.frame
+            }
+        }
+        splitDivider?.removeFromSuperview(); splitDivider = nil
         isActive = true
         LCUtils.appGroupUserDefault.set(true, forKey: "LCStageActive")
         selectedUUID = selected.appUUID
@@ -210,7 +232,20 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         })
 
         if let selected, let vc = decoratedVC(for: selected) {
-            if restore {
+            if restore && !stageAdjusted && !desktopFrames.isEmpty {
+                // Back to the exact desktop layout (incl. split
+                // ratio); stage default never overwrote it.
+                vc.clearStageState()
+                for (uuid, frame) in desktopFrames {
+                    if let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == uuid }),
+                       let view = app.view {
+                        view.isHidden = false; view.alpha = 1; view.frame = frame
+                        decoratedVC(for: app)?.updateOriginalFrame()
+                        decoratedVC(for: app)?.applyScalePolicyForCurrentFrame()
+                    }
+                }
+                refreshSplitDivider()
+            } else if restore {
                 vc.exitStageRestore()
             } else {
                 vc.clearStageState()
@@ -258,6 +293,73 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         savedFrames[uuid] = frame
     }
 
+    /// v77: draggable centre line between two stacked split
+    /// windows adjusts the ratio (Zoe, zContainer reference).
+    @objc func refreshSplitDivider() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.isActive, let window = self.keyWindow() else {
+                self?.splitDivider?.removeFromSuperview(); self?.splitDivider = nil; return
+            }
+            let visible = MultitaskDockManager.shared.apps.compactMap { app -> (String, UIView)? in
+                guard let v = app.view, !v.isHidden, v.alpha > 0.05,
+                      v.frame.width > window.bounds.width * 0.9 else { return nil }
+                return (app.appUUID, v)
+            }.sorted { $0.1.frame.minY < $1.1.frame.minY }
+            guard visible.count >= 2 else {
+                self.splitDivider?.removeFromSuperview(); self.splitDivider = nil; return
+            }
+            let top = visible[0], bottom = visible[1]
+            guard abs(top.1.frame.maxY - bottom.1.frame.minY) < 60,
+                  top.1.frame.minY < 80,
+                  bottom.1.frame.maxY > window.bounds.height - 80 else {
+                self.splitDivider?.removeFromSuperview(); self.splitDivider = nil; return
+            }
+            self.splitTopUUID = top.0; self.splitBottomUUID = bottom.0
+            let y = top.1.frame.maxY
+            let divider = self.splitDivider ?? UIView()
+            divider.frame = CGRect(x: 0, y: y - 16, width: window.bounds.width, height: 32)
+            divider.backgroundColor = .clear
+            if divider.superview == nil {
+                let pill = UIView(frame: CGRect(x: (window.bounds.width - 56) / 2, y: 13, width: 56, height: 6))
+                pill.backgroundColor = UIColor.label.withAlphaComponent(0.45)
+                pill.layer.cornerRadius = 3
+                pill.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin]
+                divider.addSubview(pill)
+                divider.addGestureRecognizer(UIPanGestureRecognizer(
+                    target: self, action: #selector(self.splitDividerPanned(_:))))
+                window.addSubview(divider)
+            }
+            window.bringSubviewToFront(divider)
+            self.splitDivider = divider
+        }
+    }
+
+    @objc private func splitDividerPanned(_ gesture: UIPanGestureRecognizer) {
+        guard let window = keyWindow(),
+              let topUUID = splitTopUUID, let bottomUUID = splitBottomUUID,
+              let top = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == topUUID })?.view,
+              let bottom = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == bottomUUID })?.view
+        else { return }
+        let y = min(window.bounds.height * 0.75,
+                    max(window.bounds.height * 0.25, gesture.location(in: window).y))
+        top.frame = CGRect(x: 0, y: 0, width: window.bounds.width, height: y)
+        bottom.frame = CGRect(x: 0, y: y, width: window.bounds.width,
+                              height: window.bounds.height - y)
+        splitDivider?.frame.origin.y = y - 16
+        if gesture.state == .ended || gesture.state == .cancelled {
+            savedFrames[topUUID] = top.frame
+            savedFrames[bottomUUID] = bottom.frame
+            desktopFrames[topUUID] = top.frame
+            desktopFrames[bottomUUID] = bottom.frame
+            for uuid in [topUUID, bottomUUID] {
+                if let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == uuid }) {
+                    decoratedVC(for: app)?.updateOriginalFrame()
+                    decoratedVC(for: app)?.applyScalePolicyForCurrentFrame()
+                }
+            }
+        }
+    }
+
     private func bringFrontFromGuest() {
         guard !isActive,
               let uuid = LCUtils.appGroupUserDefault.string(forKey: "LCBringFrontUUID"),
@@ -283,7 +385,9 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             // Maximise leaves stage (window expands itself).
             // Minimise/close: bring the next rail app to centre;
             // only leave stage when nothing is left.
+            if reason == 3 { self.stageAdjusted = true }
             if reason == 0 || reason == 3 {
+                let centreUUID = self.selectedUUID
                 // 3 = resized on stage, now desktop window mode.
                 let keep = self.selectedUUID.flatMap { uuid in
                     MultitaskDockManager.shared.apps.first { $0.appUUID == uuid }
@@ -298,11 +402,12 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                         if let f = self.savedFrames[otherUUID] { other.view?.frame = f }
                     }
                 }
-                if let keep, let uuid = self.selectedUUID ?? MultitaskDockManager.shared.apps.last?.appUUID,
+                if let keep, let uuid = centreUUID,
                    let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == uuid }) {
                     app.view?.frame = keep
                     self.savedFrames[uuid] = keep
                 }
+                self.refreshSplitDivider()
                 return
             }
             let leavingUUID = self.selectedUUID

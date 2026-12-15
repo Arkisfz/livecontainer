@@ -907,6 +907,7 @@
         [UIView animateWithDuration:0.25 animations:^{ self.view.frame = frame; }];
         [self updateOriginalFrame];
         [self applyScalePolicyForCurrentFrame];
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"LCSplitChanged" object:nil];
     }
 }
 
