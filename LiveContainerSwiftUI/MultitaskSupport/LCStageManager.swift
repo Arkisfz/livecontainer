@@ -258,6 +258,13 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 // v82: fullscreen means clean screen — collapse
                 // taskbar so window bar hides too (Zoe).
                 MultitaskDockManager.shared.hideDockToSide()
+                // v85: fullscreen clean — other windows hidden,
+                // their bars must not peek at bottom (Zoe).
+                if forceFullscreen || desktopFrames.isEmpty {
+                    for app in MultitaskDockManager.shared.apps where app.appUUID != selected.appUUID {
+                        app.view?.isHidden = true
+                    }
+                }
                 vc.exitStageRestore()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     MultitaskDockManager.shared.refreshWindowTitleBars()
