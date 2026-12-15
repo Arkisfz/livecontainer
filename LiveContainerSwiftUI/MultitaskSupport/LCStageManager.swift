@@ -331,6 +331,10 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         // not force it back (Zoe).
         LCUtils.appGroupUserDefault.set(false, forKey: "LCSplitActive")
         LCUtils.appGroupUserDefault.removeObject(forKey: "LCSplitFrames")
+        // v89 Zoe: long-press fullscreen also resets window
+        // memory, so stale bar/layout cannot come back.
+        LCUtils.appGroupUserDefault.removeObject(forKey: "LCLayoutFrames")
+        savedFrames.removeAll(); desktopFrames.removeAll()
         splitDivider?.removeFromSuperview(); splitDivider = nil
     }
 
