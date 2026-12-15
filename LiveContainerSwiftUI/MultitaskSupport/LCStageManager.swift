@@ -251,6 +251,8 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                     }
                 }
                 vc.exitStageRestore()
+                // v97 Zoe: divider must not linger on home/app.
+                splitDivider?.removeFromSuperview(); splitDivider = nil
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     MultitaskDockManager.shared.refreshWindowTitleBars()
                 }
