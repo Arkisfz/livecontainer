@@ -720,9 +720,17 @@
     BOOL restoreMaximized = self.stageWasMaximized || launchMaximized;
     if (restoreMaximized) {
         if (!self.isMaximized) {
-            // Expand back to fullscreen; originalFrame becomes the
-            // stage rect, so a later un-maximise returns there.
             [self maximizeWindow];
+        } else {
+            // v86: already flagged maximised but frame is stage
+            // small/square — force fullscreen frame + hide bar.
+            CGRect maxFrame = UIEdgeInsetsInsetRect(self.view.window.frame, self.view.window.safeAreaInsets);
+            [UIView animateWithDuration:0.3 animations:^{
+                self.view.frame = maxFrame;
+                [self updateVerticalConstraints];
+                [self applyScalePolicyForCurrentFrame];
+                [self.view layoutIfNeeded];
+            }];
         }
     } else {
         CGRect target = self.stagePreviousFrame;
