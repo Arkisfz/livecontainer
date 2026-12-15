@@ -309,6 +309,15 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 self.splitDivider?.removeFromSuperview(); self.splitDivider = nil; return
             }
             let top = visible[0], bottom = visible[1]
+            // v78: split pair moved into overlap -> snap back to
+            // recorded split frames instead of losing split (Zoe).
+            if top.1.frame.intersects(bottom.1.frame),
+               let topFrame = self.savedFrames[top.0],
+               let bottomFrame = self.savedFrames[bottom.0],
+               abs(topFrame.maxY - bottomFrame.minY) < 60 {
+                top.1.frame = topFrame
+                bottom.1.frame = bottomFrame
+            }
             guard abs(top.1.frame.maxY - bottom.1.frame.minY) < 60,
                   top.1.frame.minY < 80,
                   bottom.1.frame.maxY > window.bounds.height - 80 else {

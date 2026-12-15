@@ -895,6 +895,10 @@
 
     self.view.center = CGPointMake(self.view.center.x + point.x, self.view.center.y + point.y);
     [self updateOriginalFrame];
+    if (sender.state == UIGestureRecognizerStateEnded ||
+        sender.state == UIGestureRecognizerStateCancelled) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"LCSplitChanged" object:nil];
+    }
     // v76: drag to top/bottom edge = split half (zContainer idea).
     if (sender.state == UIGestureRecognizerStateEnded && self.view.window) {
         CGRect bounds = self.view.window.bounds;

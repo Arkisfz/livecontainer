@@ -194,6 +194,7 @@ import UIKit
     private var allWindowsMinimized = false
     private var lastActiveWindowUUID: String?
     private var savedDesktopFrame: CGRect?
+    private var savedDesktopFrames: [String: CGRect] = [:]
 
     private override init() {
         super.init()
@@ -1040,6 +1041,17 @@ import UIKit
             // Minimize all: remember the frontmost window first so
             // the next swipe can restore exactly it (not all windows).
             lastActiveWindowUUID = currentWindowUUID() ?? lastSwitchedUUID ?? apps.last?.appUUID
+            // v78: remember every visible window frame (split
+            // pair included), not just the frontmost (Zoe).
+            savedDesktopFrames = [:]
+            for app in apps {
+                if let view = app.view, !view.isHidden {
+                    savedDesktopFrames[app.appUUID] = view.frame
+                }
+            }
+            if let uuid = lastActiveWindowUUID {
+                savedDesktopFrame = savedDesktopFrames[uuid]
+            }
             log("desktop-toggle minimize-all count=\(apps.count) lastActive=\(lastActiveWindowUUID ?? "nil")")
             for app in apps {
                 minimizeWindow(uuid: app.appUUID)
@@ -1052,18 +1064,29 @@ import UIKit
             let uuid = lastActiveWindowUUID ?? apps.last?.appUUID
             log("desktop-toggle restore uuid=\(uuid ?? "nil")")
             if let uuid, dock.bringMultitaskViewToFront(uuid: uuid) {
-                if let frame = savedDesktopFrame,
-                   let app = dock.apps.first(where: { $0.appUUID == uuid }) {
-                    app.view?.frame = frame
-                    app.view?.isHidden = false
-                    app.view?.alpha = 1
-                    // v68: rapid toggle black screen guard (Zoe).
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                // v78: restore the whole remembered layout at its
+                // recorded sizes (Zoe: 记录不生效).
+                let frames = savedDesktopFrames
+                for (frameUUID, frame) in frames {
+                    if let app = dock.apps.first(where: { $0.appUUID == frameUUID }) {
                         app.view?.frame = frame
                         app.view?.isHidden = false
                         app.view?.alpha = 1
                     }
                 }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    for (frameUUID, frame) in frames {
+                        if let app = dock.apps.first(where: { $0.appUUID == frameUUID }) {
+                            app.view?.frame = frame
+                            app.view?.isHidden = false
+                            app.view?.alpha = 1
+                        }
+                    }
+                    NotificationCenter.default.post(
+                        name: Notification.Name("LCSplitChanged"), object: nil)
+                }
+                NotificationCenter.default.post(
+                    name: Notification.Name("LCSplitChanged"), object: nil)
                 log("desktop-toggle restore ok uuid=\(uuid)")
             } else if let fallback = apps.last?.appUUID, fallback != uuid {
                 log("desktop-toggle restore fallback uuid=\(fallback)")
@@ -1090,9 +1113,14 @@ import UIKit
         }
         lastActiveWindowUUID = currentUUID ?? currentWindowUUID()
             ?? lastSwitchedUUID ?? dock.apps.last?.appUUID
-        if let uuid = lastActiveWindowUUID,
-           let app = dock.apps.first(where: { $0.appUUID == uuid }) {
-            savedDesktopFrame = app.view?.frame
+        savedDesktopFrames = [:]
+        for app in dock.apps {
+            if let view = app.view, !view.isHidden {
+                savedDesktopFrames[app.appUUID] = view.frame
+            }
+        }
+        if let uuid = lastActiveWindowUUID {
+            savedDesktopFrame = savedDesktopFrames[uuid]
         }
         log("switcher show-desktop count=\(dock.apps.count) lastActive=\(lastActiveWindowUUID ?? "nil")")
         for app in dock.apps {
