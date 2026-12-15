@@ -327,6 +327,32 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         splitDivider?.removeFromSuperview(); splitDivider = nil
     }
 
+    @objc private func captureSplitOnBackground() {
+        // Keep last-action layout: if split pair visible now,
+        // persist exact frames/ratio; otherwise clear so return
+        // never forces split.
+        let visible = MultitaskDockManager.shared.apps.filter { app in
+            guard let v = app.view else { return false }
+            return !v.isHidden && v.alpha > 0.1
+        }
+        if visible.count >= 2 {
+            var dict: [String: [Double]] = [:]
+            for app in visible.prefix(2) {
+                let f = app.view!.frame
+                dict[app.appUUID] = [f.origin.x, f.origin.y, f.size.width, f.size.height]
+            }
+            // only treat as split if stacked full-width
+            let fs = visible.prefix(2).map { $0.view!.frame }
+            let stacked = abs(fs[0].minY - fs[1].maxY) < 60 || abs(fs[1].minY - fs[0].maxY) < 60
+            if stacked {
+                LCUtils.appGroupUserDefault.set(dict, forKey: "LCSplitFrames")
+                LCUtils.appGroupUserDefault.set(true, forKey: "LCSplitActive")
+                return
+            }
+        }
+        clearSplitRecord()
+    }
+
     @objc private func reapplySplitOnForeground() {
         guard LCUtils.appGroupUserDefault.bool(forKey: "LCSplitActive") else { return }
         // v81: home-indicator swipe / lock re-layouts windows;

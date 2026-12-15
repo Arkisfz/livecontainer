@@ -944,6 +944,27 @@ class AppInfoProvider {
 
             self.apps.append(appModel)
 
+            // v83 placement (Zoe): one half occupied -> fill
+            // empty half; third+ -> centred stage-size window.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                guard let v = view, let win = v.window,
+                      let vc = v._viewDelegate() as? DecoratedAppSceneViewController,
+                      !vc.isMaximized, !vc.isOnStage else { return }
+                let others = self.apps.filter { $0.appUUID != appUUID && !($0.view?.isHidden ?? true) && ($0.view?.alpha ?? 0) > 0.1 }
+                let b = win.bounds
+                if others.count == 1, let of = others[0].view?.frame,
+                   of.width > b.width * 0.9, of.height < b.height * 0.75 {
+                    let top = of.minY < b.height / 2
+                    v.frame = top ? CGRect(x: 0, y: of.maxY, width: b.width, height: b.height - of.maxY)
+                                  : CGRect(x: 0, y: 0, width: b.width, height: of.minY)
+                    vc.updateOriginalFrame(); vc.applyScalePolicyForCurrentFrame()
+                    NotificationCenter.default.post(name: Notification.Name("LCSplitChanged"), object: nil)
+                } else if others.count >= 2 {
+                    let w = max(220, b.width - 84); let h = w / (b.width / b.height)
+                    v.frame = CGRect(x: (b.width - w) / 2, y: max(60, (b.height - h) / 2), width: w, height: h)
+                    vc.updateOriginalFrame(); vc.applyScalePolicyForCurrentFrame()
+                }
+            }
             if self.apps.count == 1 {
                 self.showDock()
             } else if self.isVisible {

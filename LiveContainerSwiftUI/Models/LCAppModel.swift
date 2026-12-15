@@ -566,7 +566,9 @@ class LCAppModel: ObservableObject, Hashable {
                    || UserDefaults.standard.bool(forKey: "LCLaunchMultitaskMaximized"),
                let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == dataUUID }),
                let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController,
-               !vc.isMaximized, !vc.isOnStage {
+               !vc.isMaximized, !vc.isOnStage,
+               (app.view?.isHidden ?? true) || (app.view?.alpha ?? 0) < 0.1 {
+                // v83: visible windowed/split stays as-is (Zoe)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                     if !vc.isMaximized, !vc.isOnStage { vc.maximizeWindow() }
                 }
