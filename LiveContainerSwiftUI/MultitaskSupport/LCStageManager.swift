@@ -216,6 +216,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     /// is already handling it.
     func exit(restore: Bool, preserveDesktop: Bool = false, forceFullscreen: Bool = false) {
         guard isActive else { return }
+        if forceFullscreen { clearSplitRecord() }
         isActive = false
         LCUtils.appGroupUserDefault.set(false, forKey: "LCStageActive")
         let selected = selectedUUID.flatMap { uuid in
@@ -254,7 +255,13 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 }
                 refreshSplitDivider()
             } else if restore {
+                // v82: fullscreen means clean screen — collapse
+                // taskbar so window bar hides too (Zoe).
+                MultitaskDockManager.shared.hideDockToSide()
                 vc.exitStageRestore()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    MultitaskDockManager.shared.refreshWindowTitleBars()
+                }
             } else {
                 vc.clearStageState()
             }
@@ -309,9 +316,19 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             dict[uuid] = [frame.origin.x, frame.origin.y, frame.width, frame.height]
         }
         LCUtils.appGroupUserDefault.set(dict, forKey: "LCSplitFrames")
+        LCUtils.appGroupUserDefault.set(true, forKey: "LCSplitActive")
+    }
+
+    private func clearSplitRecord() {
+        // v82: manual fullscreen exits split; foreground must
+        // not force it back (Zoe).
+        LCUtils.appGroupUserDefault.set(false, forKey: "LCSplitActive")
+        LCUtils.appGroupUserDefault.removeObject(forKey: "LCSplitFrames")
+        splitDivider?.removeFromSuperview(); splitDivider = nil
     }
 
     @objc private func reapplySplitOnForeground() {
+        guard LCUtils.appGroupUserDefault.bool(forKey: "LCSplitActive") else { return }
         // v81: home-indicator swipe / lock re-layouts windows;
         // force recorded split back, repeatedly while settling.
         if let dict = LCUtils.appGroupUserDefault.dictionary(forKey: "LCSplitFrames") {
