@@ -527,8 +527,9 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                         .scaledBy(x: scale, y: scale)
                     return
                 case .ended, .cancelled:
-                    let velocity = gesture.velocity(in: gesture.view).y
-                    if t.y < -70 || velocity < -600 {
+                    // v96 Zoe: pull back before release cancels;
+                    // only release position decides, no velocity.
+                    if t.y < -70 {
                         view.transform = .identity
                         closeCentre()
                     } else {
