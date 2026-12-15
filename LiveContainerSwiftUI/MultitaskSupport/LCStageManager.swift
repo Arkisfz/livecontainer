@@ -66,6 +66,9 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         NotificationCenter.default.addObserver(
             self, selector: #selector(reapplySplitOnForeground),
             name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(reapplySplitOnForeground),
+            name: UIApplication.willEnterForegroundNotification, object: nil)
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
             Unmanaged.passUnretained(self).toOpaque(),
@@ -211,7 +214,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     /// how it was before stage; without, its frame is left as the
     /// caller (title-bar maximise/minimise/close, desktop toggle)
     /// is already handling it.
-    func exit(restore: Bool, preserveDesktop: Bool = false) {
+    func exit(restore: Bool, preserveDesktop: Bool = false, forceFullscreen: Bool = false) {
         guard isActive else { return }
         isActive = false
         LCUtils.appGroupUserDefault.set(false, forKey: "LCStageActive")
@@ -237,7 +240,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         })
 
         if let selected, let vc = decoratedVC(for: selected) {
-            if (restore || preserveDesktop) && !stageAdjusted && !desktopFrames.isEmpty {
+            if (restore || preserveDesktop) && !forceFullscreen && !stageAdjusted && !desktopFrames.isEmpty {
                 // Back to the exact desktop layout (incl. split
                 // ratio); stage default never overwrote it.
                 vc.clearStageState()
@@ -300,17 +303,38 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
 
     /// v77: draggable centre line between two stacked split
     /// windows adjusts the ratio (Zoe, zContainer reference).
+    private func persistSplitFrames() {
+        var dict: [String: [Double]] = [:]
+        for (uuid, frame) in savedFrames {
+            dict[uuid] = [frame.origin.x, frame.origin.y, frame.width, frame.height]
+        }
+        LCUtils.appGroupUserDefault.set(dict, forKey: "LCSplitFrames")
+    }
+
     @objc private func reapplySplitOnForeground() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-            guard let self, !self.isActive else { return }
-            for (uuid, frame) in self.savedFrames {
-                if let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == uuid }),
-                   let view = app.view, !view.isHidden {
-                    view.frame = frame
-                    self.decoratedVC(for: app)?.applyScalePolicyForCurrentFrame()
+        // v81: home-indicator swipe / lock re-layouts windows;
+        // force recorded split back, repeatedly while settling.
+        if let dict = LCUtils.appGroupUserDefault.dictionary(forKey: "LCSplitFrames") {
+            for (uuid, value) in dict {
+                if let arr = value as? [Double], arr.count == 4 {
+                    savedFrames[uuid] = CGRect(x: arr[0], y: arr[1], width: arr[2], height: arr[3])
                 }
             }
-            self.refreshSplitDivider()
+        }
+        for delay in [0.1, 0.5, 1.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, !self.isActive else { return }
+                for (uuid, frame) in self.savedFrames {
+                    if let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == uuid }),
+                       let view = app.view {
+                        view.isHidden = false
+                        view.alpha = 1
+                        view.frame = frame
+                        self.decoratedVC(for: app)?.applyScalePolicyForCurrentFrame()
+                    }
+                }
+                self.refreshSplitDivider()
+            }
         }
     }
 
@@ -357,6 +381,9 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 self.splitDivider?.removeFromSuperview(); self.splitDivider = nil; return
             }
             self.splitTopUUID = top.0; self.splitBottomUUID = bottom.0
+            self.savedFrames[top.0] = top.1.frame
+            self.savedFrames[bottom.0] = bottom.1.frame
+            self.persistSplitFrames()
             let y = top.1.frame.maxY
             let divider = self.splitDivider ?? UIView()
             divider.frame = CGRect(x: 0, y: y - 16, width: window.bounds.width, height: 32)
@@ -391,6 +418,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         if gesture.state == .ended || gesture.state == .cancelled {
             savedFrames[topUUID] = top.frame
             savedFrames[bottomUUID] = bottom.frame
+            persistSplitFrames()
             desktopFrames[topUUID] = top.frame
             desktopFrames[bottomUUID] = bottom.frame
             for uuid in [topUUID, bottomUUID] {
@@ -666,6 +694,13 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         rail.addSubview(scroll)
         rail.addGestureRecognizer(UIPanGestureRecognizer(
             target: self, action: #selector(stagePanned(_:))))
+        // v81: long-press rail blank = fullscreen; tap blank
+        // returns to split (Zoe chose rail blank, no conflict
+        // with swipe-up close).
+        let longPress = UILongPressGestureRecognizer(
+            target: self, action: #selector(railLongPressed(_:)))
+        longPress.minimumPressDuration = 0.5
+        rail.addGestureRecognizer(longPress)
         window.addSubview(rail)
         window.bringSubviewToFront(rail)
         rail.alpha = 0
@@ -679,6 +714,19 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         }
         self.rail = rail
         self.railScroll = scroll
+    }
+
+    @objc private func railLongPressed(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began, isActive, let window = keyWindow() else { return }
+        let point = gesture.location(in: window)
+        // Only blank rail area, not on a thumbnail.
+        for thumb in thumbs {
+            if thumb.container.convert(thumb.container.bounds, to: window).contains(point) {
+                return
+            }
+        }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        exit(restore: true, forceFullscreen: true)
     }
 
     private func rebuildThumbnails() {
