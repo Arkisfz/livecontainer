@@ -334,65 +334,30 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         splitDivider?.removeFromSuperview(); splitDivider = nil
     }
 
+    // v88 root model (Zoe: no patch stacking): one layout
+    // snapshot. Background captures every visible window frame
+    // exactly as last left; foreground restores exactly that,
+    // once. No split detection, no forcing, no ratio guessing.
     @objc private func captureSplitOnBackground() {
-        // Keep last-action layout: if split pair visible now,
-        // persist exact frames/ratio; otherwise clear so return
-        // never forces split.
-        let visible = MultitaskDockManager.shared.apps.filter { app in
-            guard let v = app.view else { return false }
-            return !v.isHidden && v.alpha > 0.1
+        var dict: [String: [Double]] = [:]
+        for app in MultitaskDockManager.shared.apps {
+            guard let v = app.view, !v.isHidden, v.alpha > 0.1 else { continue }
+            dict[app.appUUID] = [v.frame.origin.x, v.frame.origin.y, v.frame.size.width, v.frame.size.height]
         }
-        if visible.count >= 2 {
-            var dict: [String: [Double]] = [:]
-            for app in visible.prefix(2) {
-                let f = app.view!.frame
-                dict[app.appUUID] = [f.origin.x, f.origin.y, f.size.width, f.size.height]
-            }
-            // only treat as split if stacked full-width
-            let fs = visible.prefix(2).map { $0.view!.frame }
-            // v84: true split only — full width, no overlap,
-            // heights fill screen. A centred small window over
-            // another app is NOT split (Zoe).
-            let screenH = visible[0].view!.window?.bounds.height ?? 852
-            let screenW = visible[0].view!.window?.bounds.width ?? 393
-            let stacked = (abs(fs[0].minY - fs[1].maxY) < 8 || abs(fs[1].minY - fs[0].maxY) < 8)
-                && fs.allSatisfy { $0.width > screenW * 0.95 }
-                && abs(fs[0].height + fs[1].height - screenH) < 12
-                && !fs[0].intersects(fs[1])
-            if stacked {
-                LCUtils.appGroupUserDefault.set(dict, forKey: "LCSplitFrames")
-                LCUtils.appGroupUserDefault.set(true, forKey: "LCSplitActive")
-                return
-            }
-        }
-        clearSplitRecord()
+        LCUtils.appGroupUserDefault.set(dict, forKey: "LCLayoutFrames")
     }
 
     @objc private func reapplySplitOnForeground() {
-        guard LCUtils.appGroupUserDefault.bool(forKey: "LCSplitActive") else { return }
-        // v81: home-indicator swipe / lock re-layouts windows;
-        // force recorded split back, repeatedly while settling.
-        if let dict = LCUtils.appGroupUserDefault.dictionary(forKey: "LCSplitFrames") {
-            for (uuid, value) in dict {
-                if let arr = value as? [Double], arr.count == 4 {
-                    savedFrames[uuid] = CGRect(x: arr[0], y: arr[1], width: arr[2], height: arr[3])
-                }
+        guard let dict = LCUtils.appGroupUserDefault.dictionary(forKey: "LCLayoutFrames") else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self, !self.isActive else { return }
+            for app in MultitaskDockManager.shared.apps {
+                guard let arr = dict[app.appUUID] as? [Double], arr.count == 4, let view = app.view else { continue }
+                view.isHidden = false; view.alpha = 1
+                view.frame = CGRect(x: arr[0], y: arr[1], width: arr[2], height: arr[3])
+                self.decoratedVC(for: app)?.applyScalePolicyForCurrentFrame()
             }
-        }
-        for delay in [0.1, 0.5, 1.0] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self, !self.isActive else { return }
-                for (uuid, frame) in self.savedFrames {
-                    if let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == uuid }),
-                       let view = app.view {
-                        view.isHidden = false
-                        view.alpha = 1
-                        view.frame = frame
-                        self.decoratedVC(for: app)?.applyScalePolicyForCurrentFrame()
-                    }
-                }
-                self.refreshSplitDivider()
-            }
+            self.refreshSplitDivider()
         }
     }
 
@@ -410,29 +375,6 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 self.splitDivider?.removeFromSuperview(); self.splitDivider = nil; return
             }
             let top = visible[0], bottom = visible[1]
-            // v78: split pair moved into overlap -> snap back to
-            // recorded split frames instead of losing split (Zoe).
-            if top.1.frame.intersects(bottom.1.frame),
-               let topFrame = self.savedFrames[top.0],
-               let bottomFrame = self.savedFrames[bottom.0],
-               abs(topFrame.maxY - bottomFrame.minY) < 60 {
-                // Small overlap snaps back; dragging far (>120pt
-                // from recorded place) exits split on purpose.
-                let topMoved = abs(top.1.frame.minY - topFrame.minY)
-                    + abs(top.1.frame.minX - topFrame.minX)
-                let bottomMoved = abs(bottom.1.frame.minY - bottomFrame.minY)
-                    + abs(bottom.1.frame.minX - bottomFrame.minX)
-                if topMoved <= 120 && bottomMoved <= 120 {
-                    top.1.frame = topFrame
-                    bottom.1.frame = bottomFrame
-                } else {
-                    self.savedFrames.removeValue(forKey: top.0)
-                    self.savedFrames.removeValue(forKey: bottom.0)
-                    self.splitDivider?.removeFromSuperview()
-                    self.splitDivider = nil
-                    return
-                }
-            }
             guard abs(top.1.frame.maxY - bottom.1.frame.minY) < 60,
                   top.1.frame.minY < 80,
                   bottom.1.frame.maxY > window.bounds.height - 80 else {
@@ -441,7 +383,6 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             self.splitTopUUID = top.0; self.splitBottomUUID = bottom.0
             self.savedFrames[top.0] = top.1.frame
             self.savedFrames[bottom.0] = bottom.1.frame
-            self.persistSplitFrames()
             let y = top.1.frame.maxY
             let divider = self.splitDivider ?? UIView()
             divider.frame = CGRect(x: 0, y: y - 16, width: window.bounds.width, height: 32)
