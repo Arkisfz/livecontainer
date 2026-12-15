@@ -476,6 +476,16 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         }
         MultitaskDockManager.shared.bringDockToFront()
         if let rail { window.bringSubviewToFront(rail) }
+        // v99 Zoe: black centre auto-wake — reapply frame,
+        // visibility and scale shortly after switching.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+            guard let self, self.isActive, self.selectedUUID == app.appUUID,
+                  let view = app.view else { return }
+            view.isHidden = false; view.alpha = 1; view.transform = .identity
+            if view.frame != frame { view.frame = frame }
+            vc.applyScalePolicyForCurrentFrame()
+            view.setNeedsLayout(); view.layoutIfNeeded()
+        }
     }
 
     private func clearMinimizedRecord(for vc: DecoratedAppSceneViewController) {
