@@ -343,7 +343,15 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             }
             // only treat as split if stacked full-width
             let fs = visible.prefix(2).map { $0.view!.frame }
-            let stacked = abs(fs[0].minY - fs[1].maxY) < 60 || abs(fs[1].minY - fs[0].maxY) < 60
+            // v84: true split only — full width, no overlap,
+            // heights fill screen. A centred small window over
+            // another app is NOT split (Zoe).
+            let screenH = visible[0].view!.window?.bounds.height ?? 852
+            let screenW = visible[0].view!.window?.bounds.width ?? 393
+            let stacked = (abs(fs[0].minY - fs[1].maxY) < 8 || abs(fs[1].minY - fs[0].maxY) < 8)
+                && fs.allSatisfy { $0.width > screenW * 0.95 }
+                && abs(fs[0].height + fs[1].height - screenH) < 12
+                && !fs[0].intersects(fs[1])
             if stacked {
                 LCUtils.appGroupUserDefault.set(dict, forKey: "LCSplitFrames")
                 LCUtils.appGroupUserDefault.set(true, forKey: "LCSplitActive")
