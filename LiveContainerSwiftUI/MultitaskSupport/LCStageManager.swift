@@ -219,7 +219,13 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         })
 
         if let selected, let vc = decoratedVC(for: selected) {
-            if (restore || preserveDesktop) && !forceFullscreen && !stageAdjusted && !desktopFrames.isEmpty {
+            // v94 Zoe: origin fullscreen -> true fullscreen;
+            // origin split -> exact split. Large windowed frame
+            // must not come back showing its own bar.
+            let originFullscreen = desktopFrames[selected.appUUID].map {
+                $0.height > (keyWindow()?.bounds.height ?? 0) * 0.9
+            } ?? false
+            if (restore || preserveDesktop) && !forceFullscreen && !originFullscreen && !stageAdjusted && !desktopFrames.isEmpty {
                 // Back to the exact desktop layout (incl. split
                 // ratio); stage default never overwrote it.
                 vc.clearStageState()
@@ -231,24 +237,14 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                         decoratedVC(for: app)?.applyScalePolicyForCurrentFrame()
                     }
                 }
-                // v93: fullscreen layout must not resurrect
-                // other windows' bars at bottom (Zoe video).
-                if let f = desktopFrames[selected.appUUID],
-                   let win = keyWindow(), f.height > win.bounds.height * 0.9 {
-                    for app in MultitaskDockManager.shared.apps where app.appUUID != selected.appUUID {
-                        app.view?.isHidden = true
-                    }
-                    clearSplitRecord()
-                } else {
-                    refreshSplitDivider()
-                }
+                refreshSplitDivider()
             } else if restore {
                 // v82: fullscreen means clean screen — collapse
                 // taskbar so window bar hides too (Zoe).
                 MultitaskDockManager.shared.hideDockToSide()
                 // v85: fullscreen clean — other windows hidden,
                 // their bars must not peek at bottom (Zoe).
-                if forceFullscreen || desktopFrames.isEmpty {
+                if forceFullscreen || originFullscreen || desktopFrames.isEmpty {
                     for app in MultitaskDockManager.shared.apps where app.appUUID != selected.appUUID {
                         app.view?.isHidden = true
                     }
