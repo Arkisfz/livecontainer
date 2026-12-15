@@ -558,21 +558,9 @@ class LCAppModel: ObservableObject, Hashable {
             // window hidden. Re-asserting an already-front window is harmless.
             let brought = MultitaskDockManager.shared.bringMultitaskViewToFront(uuid: dataUUID)
             found = found || brought
-            // v40: opening from desktop is fullscreen when 默认最大化
-            // is on — a window shrunk by stage must not come back
-            // as a small window over the desktop (Zoe).
-            if brought,
-               UserDefaults.standard.object(forKey: "LCLaunchMultitaskMaximized") == nil
-                   || UserDefaults.standard.bool(forKey: "LCLaunchMultitaskMaximized"),
-               let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == dataUUID }),
-               let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController,
-               !vc.isMaximized, !vc.isOnStage,
-               (app.view?.isHidden ?? true) || (app.view?.alpha ?? 0) < 0.1 {
-                // v83: visible windowed/split stays as-is (Zoe)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                    if !vc.isMaximized, !vc.isOnStage { vc.maximizeWindow() }
-                }
-            }
+            // v87: desktop tap keeps last layout exactly.
+            // No maximise toggle — it shrank fullscreen to a
+            // square window with bar showing (Zoe video).
             if let urlScheme, !found  {
                 UserDefaults.standard.removeObject(forKey: "launchAppUrlScheme")
             }
