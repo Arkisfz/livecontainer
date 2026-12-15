@@ -219,13 +219,14 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         })
 
         if let selected, let vc = decoratedVC(for: selected) {
-            // v94 Zoe: origin fullscreen -> true fullscreen;
-            // origin split -> exact split. Large windowed frame
-            // must not come back showing its own bar.
-            let originFullscreen = desktopFrames[selected.appUUID].map {
-                $0.height > (keyWindow()?.bounds.height ?? 0) * 0.9
-            } ?? false
-            if (restore || preserveDesktop) && !forceFullscreen && !originFullscreen && !stageAdjusted && !desktopFrames.isEmpty {
+            // v95 Zoe: tap blank -> current true fullscreen,
+            // others hidden; only origin split returns split.
+            let winH = keyWindow()?.bounds.height ?? 0
+            let frames = Array(desktopFrames.values)
+            let originSplit = frames.count == 2 && winH > 0 &&
+                frames.allSatisfy { $0.width > (keyWindow()?.bounds.width ?? 0) * 0.95 } &&
+                abs(frames.reduce(0) { $0 + $1.height } - winH) < 24
+            if (preserveDesktop || (restore && originSplit)) && !forceFullscreen && !stageAdjusted && !desktopFrames.isEmpty {
                 // Back to the exact desktop layout (incl. split
                 // ratio); stage default never overwrote it.
                 vc.clearStageState()
@@ -244,7 +245,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 MultitaskDockManager.shared.hideDockToSide()
                 // v85: fullscreen clean — other windows hidden,
                 // their bars must not peek at bottom (Zoe).
-                if forceFullscreen || originFullscreen || desktopFrames.isEmpty {
+                if true {
                     for app in MultitaskDockManager.shared.apps where app.appUUID != selected.appUUID {
                         app.view?.isHidden = true
                     }
