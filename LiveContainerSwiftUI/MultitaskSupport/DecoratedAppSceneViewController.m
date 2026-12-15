@@ -118,7 +118,7 @@
     closeButton.tintColor = [UIColor systemRedColor];
     
     NSArray *barButtonItems = @[closeButton, self.maximizeButton, minimizeButton];
-    if([self bottomWindowBarEnabled]]) {
+    if([self bottomWindowBarEnabled]) {
         // resize handle overlaps the close button, so put the buttons on the left
         self.navigationItem.leftBarButtonItems = barButtonItems;
     } else {
@@ -173,7 +173,7 @@
     CGRect contentFrame = CGRectMake(0, 0, self.view.frame.size.width, self.view.frame.size.height - navBarHeight);
     UIView *fixedPositionContentView = [[UIView alloc] initWithFrame:contentFrame];
     self.contentView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    if([self bottomWindowBarEnabled]]) {
+    if([self bottomWindowBarEnabled]) {
         [self.view insertArrangedSubview:fixedPositionContentView atIndex:0];
     } else {
         [self.view addArrangedSubview:fixedPositionContentView];
@@ -970,7 +970,7 @@
     }
     [self.view layoutIfNeeded];
     [UIView animateWithDuration:0.3 animations:^{
-        BOOL bottomWindowBar = [self bottomWindowBarEnabled]];
+        BOOL bottomWindowBar = [self bottomWindowBarEnabled];
         // v16: the title bar follows the DOCK, not a panel. Maximised
         // + Dock out = window fullscreen (title bar shown, so the
         // user sees the window controls while picking from the
@@ -1032,7 +1032,7 @@
 }
 
 - (UIEdgeInsets)updateMaximizedSafeAreaWithSettings:(UIMutableApplicationSceneSettings *)settings {
-    BOOL bottomWindowBar = [self bottomWindowBarEnabled]];
+    BOOL bottomWindowBar = [self bottomWindowBarEnabled];
     UIEdgeInsets safeAreaInsets = self.view.window.safeAreaInsets;
     if(self.navigationBar.hidden) {
         settings.peripheryInsets = safeAreaInsets;
