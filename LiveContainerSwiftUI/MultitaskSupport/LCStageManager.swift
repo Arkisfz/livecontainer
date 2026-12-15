@@ -231,7 +231,17 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                         decoratedVC(for: app)?.applyScalePolicyForCurrentFrame()
                     }
                 }
-                refreshSplitDivider()
+                // v93: fullscreen layout must not resurrect
+                // other windows' bars at bottom (Zoe video).
+                if let f = desktopFrames[selected.appUUID],
+                   let win = keyWindow(), f.height > win.bounds.height * 0.9 {
+                    for app in MultitaskDockManager.shared.apps where app.appUUID != selected.appUUID {
+                        app.view?.isHidden = true
+                    }
+                    clearSplitRecord()
+                } else {
+                    refreshSplitDivider()
+                }
             } else if restore {
                 // v82: fullscreen means clean screen — collapse
                 // taskbar so window bar hides too (Zoe).
