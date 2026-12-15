@@ -276,61 +276,11 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         }
     }
 
-    /// v63: two-finger pinch resizes, two-finger drag moves (Zoe).
-    private func applyTwoFingerTransform() {
-        // v69: adjusting leaves stage into desktop window mode;
-        // latest adjustment overwrites previous memory (Zoe).
-        if isActive, let uuid = selectedUUID,
-           let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == uuid }),
-           let view = app.view {
-            let keep = view.frame
-            exit(restore: false)
-            view.frame = keep
-            view.isHidden = false
-            view.alpha = 1
-            savedFrames[uuid] = keep
-        }
-        guard let uuid = selectedUUID ?? MultitaskDockManager.shared.apps.last?.appUUID,
-              let app = MultitaskDockManager.shared.apps
-                .first(where: { $0.appUUID == uuid }),
-              let view = app.view, let window = keyWindow() else { return }
-        let d = LCUtils.appGroupUserDefault
-        let scale = d.double(forKey: "LCStagePinchScale")
-        let dx = d.double(forKey: "LCStageMoveX")
-        let dy = d.double(forKey: "LCStageMoveY")
-        guard scale > 0.9, scale < 1.1 else { return }
-        let dampScale = 1 + (scale - 1) * 0.5
-        var frame = view.frame
-        let ratio = frame.size.width / window.bounds.width
-        let centre = CGPoint(x: frame.midX + dx * ratio, y: frame.midY + dy * ratio)
-        let scaleX = d.double(forKey: "LCStagePinchScaleX")
-        let scaleY = d.double(forKey: "LCStagePinchScaleY")
-        frame.size.width = min(window.bounds.width,
-                               max(160, frame.size.width * (scaleX > 0.9 && scaleX < 1.1 ? 1 + (scaleX - 1) * 0.5 : dampScale)))
-        frame.size.height = min(window.bounds.height,
-                                max(160, frame.size.height * (scaleY > 0.9 && scaleY < 1.1 ? 1 + (scaleY - 1) * 0.5 : dampScale)))
-        frame.origin.x = centre.x - frame.size.width / 2
-        frame.origin.y = centre.y - frame.size.height / 2
-        view.frame = frame
-        savedFrames[uuid] = frame
-    }
-
     /// v77: draggable centre line between two stacked split
     /// windows adjusts the ratio (Zoe, zContainer reference).
-    private func persistSplitFrames() {
-        var dict: [String: [Double]] = [:]
-        for (uuid, frame) in savedFrames {
-            dict[uuid] = [frame.origin.x, frame.origin.y, frame.width, frame.height]
-        }
-        LCUtils.appGroupUserDefault.set(dict, forKey: "LCSplitFrames")
-        LCUtils.appGroupUserDefault.set(true, forKey: "LCSplitActive")
-    }
-
     private func clearSplitRecord() {
         // v82: manual fullscreen exits split; foreground must
         // not force it back (Zoe).
-        LCUtils.appGroupUserDefault.set(false, forKey: "LCSplitActive")
-        LCUtils.appGroupUserDefault.removeObject(forKey: "LCSplitFrames")
         // v89 Zoe: long-press fullscreen also resets window
         // memory, so stale bar/layout cannot come back.
         LCUtils.appGroupUserDefault.removeObject(forKey: "LCLayoutFrames")
@@ -421,7 +371,6 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         if gesture.state == .ended || gesture.state == .cancelled {
             savedFrames[topUUID] = top.frame
             savedFrames[bottomUUID] = bottom.frame
-            persistSplitFrames()
             desktopFrames[topUUID] = top.frame
             desktopFrames[bottomUUID] = bottom.frame
             for uuid in [topUUID, bottomUUID] {

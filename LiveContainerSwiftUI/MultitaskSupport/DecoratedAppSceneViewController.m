@@ -24,9 +24,6 @@
 @property(nonatomic) BOOL stageWasMaximized;
 @property(nonatomic) CGRect stagePreviousFrame;
 @property(nonatomic) BOOL stageEntering;
-@property(nonatomic) UIView *dragPill;
-@property(nonatomic) UIButton *resetDot;
-@property(nonatomic) UIView *trafficCapsule;
 @end
 
 @implementation DecoratedAppSceneViewController
@@ -199,58 +196,6 @@
     [self.resizeHandle addGestureRecognizer:resizeGesture];
     [self.view addSubview:self.resizeHandle];
 
-    // v56: top drag pill to move the window when the window bar
-    // is hidden on stage (Zoe: 没法移).
-    self.dragPill = [[UIView alloc] initWithFrame:CGRectMake(
-        (self.view.frame.size.width - 72) / 2, self.view.frame.size.height - 26, 72, 22)];
-    self.dragPill.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin |
-        UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin;
-    UIView *pillBar = [[UIView alloc] initWithFrame:CGRectMake(18, 8, 36, 5)];
-    pillBar.backgroundColor = [UIColor.labelColor colorWithAlphaComponent:0.35];
-    pillBar.layer.cornerRadius = 2.5;
-    [self.dragPill addSubview:pillBar];
-    UIPanGestureRecognizer *dragGesture = [[UIPanGestureRecognizer alloc]
-        initWithTarget:self action:@selector(moveWindow:)];
-    [self.dragPill addGestureRecognizer:dragGesture];
-    [self.view addSubview:self.dragPill];
-
-    // v59: bottom-left dot, mirror of resize arc — tap resets
-    // window size/position to stage default (Zoe).
-    self.resetDot = [UIButton buttonWithType:UIButtonTypeSystem];
-    self.resetDot.frame = CGRectMake(0, self.view.frame.size.height - 44, 44, 44);
-    self.resetDot.autoresizingMask = UIViewAutoresizingFlexibleRightMargin |
-        UIViewAutoresizingFlexibleTopMargin;
-    // Mirror arc of the resize handle (Zoe: 做和右下角一样).
-    CAShapeLayer *arc = [CAShapeLayer layer];
-    UIBezierPath *path = [UIBezierPath bezierPathWithArcCenter:CGPointMake(23, 21)
-        radius:16 startAngle:M_PI_2 endAngle:M_PI clockwise:YES];
-    arc.path = path.CGPath;
-    arc.fillColor = UIColor.clearColor.CGColor;
-    arc.strokeColor = [UIColor.labelColor colorWithAlphaComponent:0.55].CGColor;
-    arc.lineWidth = 3;
-    arc.lineCap = kCALineCapRound;
-    [self.resetDot.layer addSublayer:arc];
-    [self.resetDot addTarget:self action:@selector(resetWindowFrame)
-            forControlEvents:UIControlEventTouchUpInside];
-    [self.view addSubview:self.resetDot];
-    // v69: native traffic-light capsule, bottom-left (Zoe A).
-    self.trafficCapsule = [[UIView alloc] initWithFrame:CGRectMake(8, self.view.frame.size.height - 92, 86, 36)];
-    self.trafficCapsule.autoresizingMask = UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin;
-    self.trafficCapsule.backgroundColor = [UIColor colorWithWhite:0.22 alpha:0.88];
-    self.trafficCapsule.layer.cornerRadius = 18;
-    NSArray *colors = @[UIColor.systemRedColor, UIColor.systemYellowColor, UIColor.systemGreenColor];
-    NSArray *actions = @[@"closeWindow", @"minimizeWindow", @"maximizeWindow"];
-    for (NSInteger i = 0; i < 3; i++) {
-        UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
-        b.frame = CGRectMake(8 + i * 26, 6, 24, 24);
-        b.backgroundColor = colors[i];
-        b.layer.cornerRadius = 12;
-        [b addTarget:self action:NSSelectorFromString(actions[i]) forControlEvents:UIControlEventTouchUpInside];
-        [self.trafficCapsule addSubview:b];
-    }
-    [self.view addSubview:self.trafficCapsule];
-
-    
     self.view.layer.borderWidth = 0.0;
     // v42: no white border like native cards — shadow separates.
     self.view.layer.shadowColor = UIColor.blackColor.CGColor;
@@ -995,14 +940,7 @@
         // Resize triangle: windowed only, not fullscreen/stage.
         self.resizeHandle.alpha = self.isMaximized ? 0 : 1; // v71 arc back on stage
         self.resizeHandle.userInteractionEnabled = !self.isMaximized;
-        self.dragPill.alpha = 0;
-        self.dragPill.userInteractionEnabled = !self.isMaximized;
-        self.resetDot.alpha = 0;
-        self.resetDot.userInteractionEnabled = !self.isMaximized;
         BOOL desktopWindow = !self.isMaximized && !self.isOnStage;
-        self.trafficCapsule.alpha = 0; // v75 original window bar (Zoe)
-        self.trafficCapsule.userInteractionEnabled = NO;
-        if (desktopWindow) [self.view bringSubviewToFront:self.trafficCapsule];
         CGFloat navBarHeight = hideWindowBar ? 0 : 44;
         self.navigationBar.alpha = hideWindowBar ? 0 : 1;
         self.navigationBar.hidden = hideWindowBar;

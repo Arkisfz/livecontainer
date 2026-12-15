@@ -466,63 +466,6 @@ static void LCEdgeFunnelTouchEnded(UITouch *touch) {
     trackedIsEdgeGesture = NO;
 }
 
-static CGPoint LCStageLastCentroid = {0, 0};
-static CGFloat LCStageLastDistance = 0;
-static CGFloat LCStageLastDX = 0;
-static CGFloat LCStageLastDY = 0;
-static BOOL LCStageTwoFingerActive = NO;
-static NSTimeInterval LCStageLastTwoFingerTap = 0;
-static NSTimeInterval LCStageTwoFingerBeganAt = 0;
-
-static void LCStageTwoFingerEvent(UIEvent *event) {
-    if (![LCEdgeSharedDefaults() boolForKey:@"LCStageActive"]) {
-        LCStageTwoFingerActive = NO; return;
-    }
-    NSMutableArray<UITouch *> *active = [NSMutableArray array];
-    for (UITouch *t in event.allTouches) {
-        if (t.phase == UITouchPhaseBegan || t.phase == UITouchPhaseMoved ||
-            t.phase == UITouchPhaseStationary) [active addObject:t];
-    }
-    if (active.count != 2) {
-        // v64: two-finger double tap resets window (Zoe).
-        if (LCStageTwoFingerActive && LCStageTwoFingerBeganAt > 0 &&
-            [NSDate timeIntervalSinceReferenceDate] - LCStageTwoFingerBeganAt < 0.25) {
-            NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
-            if (now - LCStageLastTwoFingerTap < 0.45) {
-                LCEdgePostNotification(@"com.kdt.livecontainer.stage.reset");
-                LCStageLastTwoFingerTap = 0;
-            } else {
-                LCStageLastTwoFingerTap = now;
-            }
-        }
-        LCStageTwoFingerActive = NO; return;
-    }
-    if (!LCStageTwoFingerActive) {
-        LCStageTwoFingerBeganAt = [NSDate timeIntervalSinceReferenceDate];
-    }
-    UIWindow *window = active[0].window ?: [UIApplication sharedApplication].keyWindow;
-    if (!window) return;
-    CGPoint a = [active[0] locationInView:window];
-    CGPoint b = [active[1] locationInView:window];
-    CGPoint centroid = CGPointMake((a.x + b.x) / 2, (a.y + b.y) / 2);
-    CGFloat distance = hypot(a.x - b.x, a.y - b.y);
-    if (LCStageTwoFingerActive && LCStageLastDistance > 10) {
-        NSUserDefaults *d = LCEdgeSharedDefaults();
-        [d setDouble:distance / LCStageLastDistance forKey:@"LCStagePinchScale"];
-        CGFloat dxDist = fabs(a.x - b.x), dyDist = fabs(a.y - b.y);
-        [d setDouble:(LCStageLastDX > 10 ? dxDist / LCStageLastDX : 1) forKey:@"LCStagePinchScaleX"];
-        [d setDouble:(LCStageLastDY > 10 ? dyDist / LCStageLastDY : 1) forKey:@"LCStagePinchScaleY"];
-        [d setDouble:centroid.x - LCStageLastCentroid.x forKey:@"LCStageMoveX"];
-        [d setDouble:centroid.y - LCStageLastCentroid.y forKey:@"LCStageMoveY"];
-        LCEdgePostNotification(LCStageTransformNotification);
-    }
-    LCStageLastCentroid = centroid;
-    LCStageLastDistance = distance;
-    LCStageLastDX = fabs(a.x - b.x);
-    LCStageLastDY = fabs(a.y - b.y);
-    LCStageTwoFingerActive = YES;
-}
-
 static void LCEdgeFunnelEvent(UIEvent *event) {
     NSSet<UITouch *> *touches = event.allTouches;
     if (!touches.count) return;
