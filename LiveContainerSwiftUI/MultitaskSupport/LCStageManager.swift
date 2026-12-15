@@ -80,26 +80,8 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             },
             "com.kdt.livecontainer.window.bringfront" as CFString,
             nil, .deliverImmediately)
-        CFNotificationCenterAddObserver(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            Unmanaged.passUnretained(self).toOpaque(),
-            { _, observer, _, _, _ in
-                guard let observer else { return }
-                let manager = Unmanaged<LCStageManager>
-                    .fromOpaque(observer).takeUnretainedValue()
-                DispatchQueue.main.async { manager.applyTwoFingerTransform() }
-            },
             "com.kdt.livecontainer.stage.transform" as CFString,
             nil, .deliverImmediately)
-        CFNotificationCenterAddObserver(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            Unmanaged.passUnretained(self).toOpaque(),
-            { _, observer, _, _, _ in
-                guard let observer else { return }
-                let manager = Unmanaged<LCStageManager>
-                    .fromOpaque(observer).takeUnretainedValue()
-                DispatchQueue.main.async { manager.resetCentreFrame() }
-            },
             "com.kdt.livecontainer.stage.reset" as CFString,
             nil, .deliverImmediately)
         CFNotificationCenterAddObserver(
