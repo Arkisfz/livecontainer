@@ -938,7 +938,9 @@
         BOOL stageBar = [NSUserDefaults.lcSharedDefaults boolForKey:@"LCStageShowWindowBar"];
         BOOL hideWindowBar = (self.isOnStage && !stageBar) || (self.isMaximized && !self.isOnStage && !MultitaskDockManager.shared.isTaskbarOut);
         // Resize triangle: windowed only, not fullscreen/stage.
-        self.resizeHandle.alpha = (self.isMaximized || self.view.frame.size.height < UIScreen.mainScreen.bounds.size.height * 0.8) ? 0 : 1; // v98 hide arc in split (Zoe)
+        self.resizeHandle.alpha = self.isMaximized ? 0 : 1; // v100 arc restored (Zoe)
+        // v100 hide title triangle menu in split (Zoe), arc stays
+        if (self.view.frame.size.height < UIScreen.mainScreen.bounds.size.height * 0.8) { self.navigationItem.titleMenuProvider = nil; }
         self.resizeHandle.userInteractionEnabled = !self.isMaximized;
         BOOL desktopWindow = !self.isMaximized && !self.isOnStage;
         CGFloat navBarHeight = hideWindowBar ? 0 : 44;
