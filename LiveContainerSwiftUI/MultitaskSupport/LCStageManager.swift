@@ -440,6 +440,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 }
             }
         }
+        app.view?.transform = .identity // v101 no oversized centre (Zoe)
         let frame = centreFrame(in: window) // v69 stage always default (Zoe)
         let wasHidden = app.view?.isHidden ?? false
         // No fullscreen ghost on swap (Zoe, v34): a hidden window

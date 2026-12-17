@@ -1105,6 +1105,7 @@ import UIKit
     /// and the LiveContainer home shows. The frontmost app is
     /// remembered so the desktop-edge swipe restores it.
     func showDesktopFromSwitcher(currentUUID: String?) {
+        NotificationCenter.default.post(name: Notification.Name("LCSplitChanged"), object: nil) // v101 clear divider on desktop (Zoe)
         guard #available(iOS 16.0, *) else { return }
         let dock = MultitaskDockManager.shared
         guard !dock.apps.isEmpty else {
