@@ -1074,10 +1074,6 @@ import UIKit
                         app.view?.alpha = 1
                     }
                 }
-                    }
-                    NotificationCenter.default.post(
-                        name: Notification.Name("LCSplitChanged"), object: nil)
-                }
                 NotificationCenter.default.post(
                     name: Notification.Name("LCSplitChanged"), object: nil)
                 log("desktop-toggle restore ok uuid=\(uuid)")
