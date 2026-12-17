@@ -303,9 +303,12 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     }
 
     @objc func refreshSplitDivider() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, !self.isActive, let window = self.keyWindow() else {
-                self?.splitDivider?.removeFromSuperview(); self?.splitDivider = nil; return
+        // v102 root fix (Zoe): synchronous, derived from current
+        // window state. Async refresh raced minimize/show-desktop
+        // and recreated the divider on the desktop.
+        do {
+            guard !isActive, let window = keyWindow() else {
+                splitDivider?.removeFromSuperview(); splitDivider = nil; return
             }
             let visible = MultitaskDockManager.shared.apps.compactMap { app -> (String, UIView)? in
                 guard let v = app.view, !v.isHidden, v.alpha > 0.05,
@@ -313,19 +316,19 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 return (app.appUUID, v)
             }.sorted { $0.1.frame.minY < $1.1.frame.minY }
             guard visible.count >= 2 else {
-                self.splitDivider?.removeFromSuperview(); self.splitDivider = nil; return
+                splitDivider?.removeFromSuperview(); splitDivider = nil; return
             }
             let top = visible[0], bottom = visible[1]
             guard abs(top.1.frame.maxY - bottom.1.frame.minY) < 60,
                   top.1.frame.minY < 80,
                   bottom.1.frame.maxY > window.bounds.height - 80 else {
-                self.splitDivider?.removeFromSuperview(); self.splitDivider = nil; return
+                splitDivider?.removeFromSuperview(); splitDivider = nil; return
             }
-            self.splitTopUUID = top.0; self.splitBottomUUID = bottom.0
-            self.savedFrames[top.0] = top.1.frame
-            self.savedFrames[bottom.0] = bottom.1.frame
+            splitTopUUID = top.0; splitBottomUUID = bottom.0
+            savedFrames[top.0] = top.1.frame
+            savedFrames[bottom.0] = bottom.1.frame
             let y = top.1.frame.maxY
-            let divider = self.splitDivider ?? UIView()
+            let divider = splitDivider ?? UIView()
             divider.frame = CGRect(x: 0, y: y - 16, width: window.bounds.width, height: 32)
             divider.backgroundColor = .clear
             if divider.superview == nil {
@@ -335,15 +338,15 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 pill.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin]
                 divider.addSubview(pill)
                 divider.addGestureRecognizer(UIPanGestureRecognizer(
-                    target: self, action: #selector(self.splitDividerPanned(_:))))
+                    target: self, action: #selector(splitDividerPanned(_:))))
                 // v98 Zoe: tap junction restores split after
                 // system interruption.
                 divider.addGestureRecognizer(UITapGestureRecognizer(
-                    target: self, action: #selector(self.splitDividerTapped)))
+                    target: self, action: #selector(splitDividerTapped)))
                 window.addSubview(divider)
             }
             window.bringSubviewToFront(divider)
-            self.splitDivider = divider
+            splitDivider = divider
         }
     }
 
