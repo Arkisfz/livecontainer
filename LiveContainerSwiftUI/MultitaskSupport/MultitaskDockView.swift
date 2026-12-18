@@ -1167,10 +1167,7 @@ class AppInfoProvider {
     func closeWindow(app: DockAppModel) {
         guard let vc = app.view?._viewDelegate() as? DecoratedAppSceneViewController else { return }
         vc.closeWindow()
-        // v98: divider must not linger after closing split apps.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            NotificationCenter.default.post(name: Notification.Name("LCSplitChanged"), object: nil)
-        }
+        NotificationCenter.default.post(name: Notification.Name("LCSplitChanged"), object: nil)
     }
 
     /// Close every open window (v16): snapshot first, because

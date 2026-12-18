@@ -486,6 +486,9 @@
         if (!finished) return;
         self.view.hidden = YES;
         self.view.transform = CGAffineTransformIdentity;
+        // v103 root fix (Zoe): divider derives from unified
+        // window state at minimize completion, every path.
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"LCSplitChanged" object:nil];
         [self.view.superview sendSubviewToBack:self.view];
         // Record that this guest was minimised, so its keep-alive
         // module can skip it while "save power when minimised" is on

@@ -67,8 +67,8 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             self, selector: #selector(reapplySplitOnForeground),
             name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(
-            self, selector: #selector(reapplySplitOnForeground),
-            name: UIApplication.willEnterForegroundNotification, object: nil)
+            self, selector: #selector(captureSplitOnBackground),
+            name: UIApplication.didEnterBackgroundNotification, object: nil)
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
             Unmanaged.passUnretained(self).toOpaque(),
