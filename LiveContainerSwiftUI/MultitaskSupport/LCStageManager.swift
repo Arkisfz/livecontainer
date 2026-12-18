@@ -696,7 +696,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         let ordered = orderedApps(currentUUID: selectedUUID)
             .filter { $0.appUUID != selectedUUID }
         let aspect = window.bounds.width / max(1, window.bounds.height)
-        let thumbWidth: CGFloat = 48
+        let thumbWidth: CGFloat = 36 // v104 native narrow rail (Zoe)
         let thumbHeight = thumbWidth / aspect
         var y = window.safeAreaInsets.top + 54
         for app in ordered {
@@ -717,7 +717,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             container.addSubview(image)
 
             let icon = UIImageView(frame: CGRect(
-                x: 4, y: thumbHeight - 26, width: 22, height: 22))
+                x: -6, y: thumbHeight - 20, width: 28, height: 28))
             icon.contentMode = .scaleAspectFit
             icon.layer.cornerRadius = 5
             icon.layer.masksToBounds = true
@@ -728,6 +728,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 x: -6, y: thumbHeight + 3, width: thumbWidth + 12, height: 16))
             name.text = app.appName
             name.textColor = .white
+            name.isHidden = true
             name.font = .systemFont(ofSize: 11, weight: .medium)
             name.textAlignment = .center
             name.lineBreakMode = .byTruncatingTail
@@ -740,6 +741,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             let close = UIButton(type: .system)
             close.frame = CGRect(x: thumbWidth - 13, y: -7, width: 26, height: 26)
             close.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
+            close.isHidden = true
             close.tintColor = UIColor.white.withAlphaComponent(0.85)
             close.backgroundColor = UIColor.black.withAlphaComponent(0.35)
             close.layer.cornerRadius = 13

@@ -474,7 +474,10 @@
 }
 
 - (void)minimizeWindow {
-    if (self.view.hidden) return;
+    if (self.view.hidden) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"LCSplitChanged" object:nil];
+        return;
+    }
     if (self.isOnStage) {
         self.isOnStage = NO;
         if (self.stageExitHandler) self.stageExitHandler(1);
