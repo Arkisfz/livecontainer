@@ -119,7 +119,7 @@ struct LCMultitaskGestureView: View {
     // "lower"; anything else normalises to "middle").
     private static func zoneLevel(for value: String) -> String {
         switch value {
-        case "full", "lower": return value
+        case "full", "lower", "quarter": return value
         default: return "middle"
         }
     }
@@ -214,6 +214,7 @@ struct LCMultitaskGestureView: View {
                         Text("lc.gesture.triggerZoneFull".loc).tag("full")
                         Text("lc.gesture.triggerZoneMiddle".loc).tag("middle")
                         Text("lc.gesture.triggerZoneLower".loc).tag("lower")
+                        Text("lc.gesture.triggerZoneQuarter".loc).tag("quarter")
                     } label: {
                         EmptyView()
                     }
