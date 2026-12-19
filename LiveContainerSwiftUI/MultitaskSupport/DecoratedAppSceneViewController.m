@@ -918,6 +918,15 @@
     [MultitaskDockManager.shared bringDockToFront];
 }
 
+- (void)syncWindowStateForCurrentFrame {
+    CGRect screen = UIScreen.mainScreen.bounds;
+    CGRect f = self.view.frame;
+    self.isMaximized = f.size.width >= screen.size.width - 1 && f.size.height >= screen.size.height - 1;
+    [self updateOriginalFrame];
+    [self applyScalePolicyForCurrentFrame];
+    [self updateVerticalConstraints];
+}
+
 - (void)updateVerticalConstraints {
     // v51: hide the window bar synchronously, not inside the
     // 0.3s animation — it flashed during expand (Zoe).

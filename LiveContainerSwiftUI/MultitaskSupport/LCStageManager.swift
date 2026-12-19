@@ -246,8 +246,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                     if let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == uuid }),
                        let view = app.view {
                         view.transform = .identity; view.isHidden = false; view.alpha = 1; view.frame = frame
-                        decoratedVC(for: app)?.updateOriginalFrame()
-                        decoratedVC(for: app)?.applyScalePolicyForCurrentFrame()
+                        decoratedVC(for: app)?.syncWindowStateForCurrentFrame()
                     }
                 }
                 refreshSplitDivider()
@@ -268,8 +267,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                     selected.view?.alpha = 1
                     selected.view?.isHidden = false
                     selected.view?.frame = window.bounds
-                    vc.updateOriginalFrame()
-                    vc.applyScalePolicyForCurrentFrame()
+                    vc.syncWindowStateForCurrentFrame()
                 }
                 // v97 Zoe: divider must not linger on home/app.
                 splitDivider?.removeFromSuperview(); splitDivider = nil
@@ -318,8 +316,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 guard let arr = dict[app.appUUID] as? [NSNumber], arr.count == 4, let view = app.view else { continue }
                 view.isHidden = false; view.alpha = 1
                 view.frame = CGRect(x: arr[0].doubleValue, y: arr[1].doubleValue, width: arr[2].doubleValue, height: arr[3].doubleValue)
-                self.decoratedVC(for: app)?.updateOriginalFrame()
-                self.decoratedVC(for: app)?.applyScalePolicyForCurrentFrame()
+                self.decoratedVC(for: app)?.syncWindowStateForCurrentFrame()
             }
             self.refreshSplitDivider()
         }
