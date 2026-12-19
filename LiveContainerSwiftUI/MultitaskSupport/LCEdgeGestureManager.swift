@@ -1205,7 +1205,7 @@ import UIKit
             if dock.isTaskbarOut {
                 dock.hideDockToSide()
             }
-            _ = LCStageManager.shared.present(currentUUID: lastTouchedUUID ?? currentWindowUUID())
+            _ = LCStageManager.shared.present(currentUUID: LCUtils.appGroupUserDefault.string(forKey: "LCStageCurrentUUID") ?? lastTouchedUUID ?? currentWindowUUID())
             return
         }
         if dockGestureStyle == "cards" {

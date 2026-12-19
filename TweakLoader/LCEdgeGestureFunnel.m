@@ -520,6 +520,11 @@ static NSString *LCSwitcherSanitizedUUID(void) {
     return safe.length > 0 ? safe : nil;
 }
 
+static void LCStageNoteCurrentApp(void) {
+    NSString *uuid = LCSwitcherSanitizedUUID();
+    if (uuid) [LCEdgeSharedDefaults() setObject:uuid forKey:@"LCStageCurrentUUID"];
+}
+
 static void LCSwitcherCaptureSnapshot(void) {
     if (![NSThread isMainThread]) {
         dispatch_async(dispatch_get_main_queue(), ^{ LCSwitcherCaptureSnapshot(); });
@@ -612,6 +617,9 @@ static void LCSwitcherSnapshotRequestCallback(CFNotificationCenterRef center,
     // Funnel guest touches BEFORE the original sendEvent delivers
     // them. Observe only — never consume or cancel.
     if (event.type == UIEventTypeTouches) {
+        for (UITouch *touch in event.allTouches) {
+            if (touch.phase == UITouchPhaseBegan) { LCStageNoteCurrentApp(); break; }
+        }
         LCEdgeFunnelEvent(event);
     }
     // Implementations are exchanged by the swizzle, so this calls
