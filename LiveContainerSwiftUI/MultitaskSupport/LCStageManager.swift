@@ -696,15 +696,15 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         let ordered = orderedApps(currentUUID: selectedUUID)
             .filter { $0.appUUID != selectedUUID }
         let aspect = window.bounds.width / max(1, window.bounds.height)
-        let thumbWidth: CGFloat = 36 // v104 native narrow rail (Zoe)
-        let thumbHeight = thumbWidth / aspect
+        let thumbWidth: CGFloat = 28 // v105 native sliver rail (Zoe)
+        let thumbHeight: CGFloat = 150
         var y = window.safeAreaInsets.top + 54
         for app in ordered {
             let container = UIView(frame: CGRect(
                 x: 8, y: y, width: thumbWidth, height: thumbHeight + 22))
             let image = UIImageView(frame: CGRect(
                 x: 0, y: 0, width: thumbWidth, height: thumbHeight))
-            image.contentMode = .scaleAspectFit
+            image.contentMode = .scaleAspectFill
             image.backgroundColor = UIColor(white: 0.08, alpha: 1)
             image.layer.cornerRadius = 16
             image.layer.masksToBounds = true
