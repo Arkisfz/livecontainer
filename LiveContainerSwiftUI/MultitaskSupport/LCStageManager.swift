@@ -167,13 +167,18 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
 
         // Capture desktop layout before stage default size
         // replaces it; only a resize on stage overwrites (Zoe v77).
-        desktopFrames = [:]
         stageAdjusted = false
-        for app in ordered {
-            if let view = app.view, !view.isHidden {
-                desktopFrames[app.appUUID] = view.frame
-                savedFrames[app.appUUID] = view.frame
+        let visible = ordered.filter { !($0.view?.isHidden ?? true) }
+        if !visible.isEmpty {
+            desktopFrames = [:]
+            for app in visible {
+                if let view = app.view {
+                    desktopFrames[app.appUUID] = view.frame
+                    savedFrames[app.appUUID] = view.frame
+                }
             }
+        } else if desktopFrames.isEmpty {
+            desktopFrames = savedFrames
         }
         splitDivider?.removeFromSuperview(); splitDivider = nil
         isActive = true
@@ -309,6 +314,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                 guard let arr = dict[app.appUUID] as? [NSNumber], arr.count == 4, let view = app.view else { continue }
                 view.isHidden = false; view.alpha = 1
                 view.frame = CGRect(x: arr[0].doubleValue, y: arr[1].doubleValue, width: arr[2].doubleValue, height: arr[3].doubleValue)
+                self.decoratedVC(for: app)?.updateOriginalFrame()
                 self.decoratedVC(for: app)?.applyScalePolicyForCurrentFrame()
             }
             self.refreshSplitDivider()
