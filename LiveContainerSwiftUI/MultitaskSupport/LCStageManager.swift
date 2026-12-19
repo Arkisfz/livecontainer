@@ -283,11 +283,13 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     // exactly as last left; foreground restores exactly that,
     // once. No split detection, no forcing, no ratio guessing.
     @objc private func captureSplitOnBackground() {
+        guard !isActive else { return }
         var dict: [String: [Double]] = [:]
         for app in MultitaskDockManager.shared.apps {
             guard let v = app.view, !v.isHidden, v.alpha > 0.1 else { continue }
             dict[app.appUUID] = [v.frame.origin.x, v.frame.origin.y, v.frame.size.width, v.frame.size.height]
         }
+        guard !dict.isEmpty else { return }
         LCUtils.appGroupUserDefault.set(dict, forKey: "LCLayoutFrames")
     }
 

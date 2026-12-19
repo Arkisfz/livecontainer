@@ -1064,16 +1064,29 @@ import UIKit
             // to the most recently opened window.
             let uuid = lastActiveWindowUUID ?? apps.last?.appUUID
             log("desktop-toggle restore uuid=\(uuid ?? "nil")")
+            let frames = savedDesktopFrames
+            for (frameUUID, frame) in frames {
+                if let app = dock.apps.first(where: { $0.appUUID == frameUUID }) {
+                    app.view?.frame = frame
+                }
+            }
             if let uuid, dock.bringMultitaskViewToFront(uuid: uuid) {
-                // v78: restore the whole remembered layout at its
-                // recorded sizes (Zoe: 记录不生效).
-                let frames = savedDesktopFrames
                 for (frameUUID, frame) in frames {
                     if let app = dock.apps.first(where: { $0.appUUID == frameUUID }) {
                         app.view?.frame = frame
                         app.view?.isHidden = false
                         app.view?.alpha = 1
                     }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    for (frameUUID, frame) in frames {
+                        if let app = dock.apps.first(where: { $0.appUUID == frameUUID }) {
+                            app.view?.frame = frame
+                            app.view?.isHidden = false
+                            app.view?.alpha = 1
+                        }
+                    }
+                    NotificationCenter.default.post(name: Notification.Name("LCSplitChanged"), object: nil)
                 }
                 NotificationCenter.default.post(
                     name: Notification.Name("LCSplitChanged"), object: nil)
