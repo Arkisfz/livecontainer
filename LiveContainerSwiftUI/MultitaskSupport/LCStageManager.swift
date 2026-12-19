@@ -193,11 +193,11 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         // Everyone else goes to the rail (minimised); the selected
         // window becomes the live centre.
         for app in ordered where app.appUUID != selected.appUUID {
-            if let vc = decoratedVC(for: app), !(app.view?.isHidden ?? true) {
-                vc.clearStageState()
-                stageMinimized.insert(app.appUUID)
-                vc.minimizeWindow()
-            }
+            decoratedVC(for: app)?.clearStageState()
+            stageMinimized.insert(app.appUUID)
+            app.view?.transform = .identity
+            app.view?.alpha = 1
+            app.view?.isHidden = true
         }
         bringToCentre(selected, in: window)
         return true
@@ -224,14 +224,8 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         self.background = nil
         self.rail = nil
         self.railScroll = nil
-        UIView.animate(withDuration: 0.25, animations: {
-            background?.alpha = 0
-            rail?.alpha = 0
-            rail?.transform = CGAffineTransform(translationX: -24, y: 0)
-        }, completion: { _ in
-            background?.removeFromSuperview()
-            rail?.removeFromSuperview()
-        })
+        background?.removeFromSuperview()
+        rail?.removeFromSuperview()
 
         if let selected, let vc = decoratedVC(for: selected) {
             // v95 Zoe: tap blank -> current true fullscreen,
@@ -244,11 +238,14 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             if (preserveDesktop || restore) && !forceFullscreen && !stageAdjusted && !desktopFrames.isEmpty {
                 // Back to the exact desktop layout (incl. split
                 // ratio); stage default never overwrote it.
-                vc.clearStageState()
+                for app in MultitaskDockManager.shared.apps {
+                    decoratedVC(for: app)?.clearStageState()
+                    if desktopFrames[app.appUUID] == nil { app.view?.isHidden = true }
+                }
                 for (uuid, frame) in desktopFrames {
                     if let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == uuid }),
                        let view = app.view {
-                        view.isHidden = false; view.alpha = 1; view.frame = frame
+                        view.transform = .identity; view.isHidden = false; view.alpha = 1; view.frame = frame
                         decoratedVC(for: app)?.updateOriginalFrame()
                         decoratedVC(for: app)?.applyScalePolicyForCurrentFrame()
                     }
@@ -372,7 +369,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         for (uuid, frame) in savedFrames {
             if let app = MultitaskDockManager.shared.apps.first(where: { $0.appUUID == uuid }),
                let view = app.view {
-                view.isHidden = false; view.alpha = 1; view.frame = frame
+                view.transform = .identity; view.isHidden = false; view.alpha = 1; view.frame = frame
                 decoratedVC(for: app)?.applyScalePolicyForCurrentFrame()
             }
         }
