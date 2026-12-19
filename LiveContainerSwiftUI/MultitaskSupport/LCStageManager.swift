@@ -235,7 +235,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             let originSplit = frames.count == 2 && winH > 0 &&
                 frames.allSatisfy { $0.width > (keyWindow()?.bounds.width ?? 0) * 0.95 } &&
                 abs(frames.reduce(0) { $0 + $1.height } - winH) < 24
-            if (preserveDesktop || restore) && !forceFullscreen && !stageAdjusted && !desktopFrames.isEmpty {
+            if (preserveDesktop || (restore && originSplit)) && !forceFullscreen && !stageAdjusted && !desktopFrames.isEmpty {
                 // Back to the exact desktop layout (incl. split
                 // ratio); stage default never overwrote it.
                 for app in MultitaskDockManager.shared.apps {
@@ -262,12 +262,14 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                     }
                 }
                 vc.exitStageRestore()
-                if forceFullscreen, let window = keyWindow() {
+                if (forceFullscreen || restore), let window = keyWindow() {
                     selected.view?.transform = .identity
                     selected.view?.alpha = 1
                     selected.view?.isHidden = false
                     selected.view?.frame = window.bounds
                     vc.syncWindowStateForCurrentFrame()
+                    desktopFrames = [selected.appUUID: window.bounds]
+                    savedFrames[selected.appUUID] = window.bounds
                 }
                 // v97 Zoe: divider must not linger on home/app.
                 splitDivider?.removeFromSuperview(); splitDivider = nil
