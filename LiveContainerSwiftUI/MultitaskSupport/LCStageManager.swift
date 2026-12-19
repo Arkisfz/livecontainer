@@ -593,7 +593,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         guard t.x > 40, abs(t.x) > abs(t.y) * 1.5 else { return }
         gesture.state = .cancelled
         let selected = selectedUUID
-        exit(restore: false)
+        exit(restore: true, preserveDesktop: true)
         LCEdgeGestureManager.shared.showDesktopFromSwitcher(currentUUID: selected)
     }
 
