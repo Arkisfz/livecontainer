@@ -1013,7 +1013,7 @@ import UIKit
             lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
             log("stage show-desktop via desktop-edge")
             let selected = LCStageManager.shared.selectedUUID
-            LCStageManager.shared.exit(restore: false, preserveDesktop: true)
+            LCStageManager.shared.exit(restore: true, preserveDesktop: true)
             showDesktopFromSwitcher(currentUUID: selected)
             return
         }
@@ -1077,16 +1077,6 @@ import UIKit
                         app.view?.isHidden = false
                         app.view?.alpha = 1
                     }
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                    for (frameUUID, frame) in frames {
-                        if let app = dock.apps.first(where: { $0.appUUID == frameUUID }) {
-                            app.view?.frame = frame
-                            app.view?.isHidden = false
-                            app.view?.alpha = 1
-                        }
-                    }
-                    NotificationCenter.default.post(name: Notification.Name("LCSplitChanged"), object: nil)
                 }
                 NotificationCenter.default.post(
                     name: Notification.Name("LCSplitChanged"), object: nil)
@@ -1195,7 +1185,7 @@ import UIKit
             lockedUntil = Date().addingTimeInterval(Self.switchLockInterval)
             log("stage show-desktop via dock-edge")
             let selected = LCStageManager.shared.selectedUUID
-            LCStageManager.shared.exit(restore: false, preserveDesktop: true)
+            LCStageManager.shared.exit(restore: true, preserveDesktop: true)
             showDesktopFromSwitcher(currentUUID: selected)
             return
         }

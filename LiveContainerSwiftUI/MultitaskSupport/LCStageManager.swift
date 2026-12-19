@@ -298,9 +298,9 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             guard let self, !self.isActive else { return }
             for app in MultitaskDockManager.shared.apps {
-                guard let arr = dict[app.appUUID] as? [Double], arr.count == 4, let view = app.view else { continue }
+                guard let arr = dict[app.appUUID] as? [NSNumber], arr.count == 4, let view = app.view else { continue }
                 view.isHidden = false; view.alpha = 1
-                view.frame = CGRect(x: arr[0], y: arr[1], width: arr[2], height: arr[3])
+                view.frame = CGRect(x: arr[0].doubleValue, y: arr[1].doubleValue, width: arr[2].doubleValue, height: arr[3].doubleValue)
                 self.decoratedVC(for: app)?.applyScalePolicyForCurrentFrame()
             }
             self.refreshSplitDivider()
