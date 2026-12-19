@@ -696,31 +696,34 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         let ordered = orderedApps(currentUUID: selectedUUID)
             .filter { $0.appUUID != selectedUUID }
         let aspect = window.bounds.width / max(1, window.bounds.height)
-        let thumbWidth: CGFloat = 28 // v105 native sliver rail (Zoe)
-        let thumbHeight: CGFloat = 150
+        let thumbWidth: CGFloat = 64 // v106 left-gap width (Zoe)
+        let thumbHeight = thumbWidth / aspect // original window aspect, no stretch
         var y = window.safeAreaInsets.top + 54
         for app in ordered {
             let container = UIView(frame: CGRect(
-                x: 8, y: y, width: thumbWidth, height: thumbHeight + 22))
+                x: 4, y: y, width: thumbWidth, height: thumbHeight + 22))
             let image = UIImageView(frame: CGRect(
                 x: 0, y: 0, width: thumbWidth, height: thumbHeight))
-            image.contentMode = .scaleAspectFill
+            image.contentMode = .scaleAspectFit
             image.backgroundColor = UIColor(white: 0.08, alpha: 1)
-            image.layer.cornerRadius = 16
+            image.layer.cornerRadius = 10 // scaled screen corner, all four
             image.layer.masksToBounds = true
             image.layer.borderWidth = 0.5
             image.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
             // v46: native-style tilted rail thumbnails (Zoe trial).
             var tilt = CATransform3DIdentity
             tilt.m34 = -1.0 / 220.0
-            image.layer.transform = CATransform3DRotate(tilt, 0.5, 0, 1, 0)
+            image.layer.anchorPoint = CGPoint(x: 0, y: 0.5) // single origin: left edge midline
+            image.layer.position = CGPoint(x: 0, y: thumbHeight / 2)
+            image.layer.transform = CATransform3DRotate(tilt, 0.52, 0, 1, 0) // ~30deg Z/Y perspective
             container.addSubview(image)
 
             let icon = UIImageView(frame: CGRect(
-                x: -6, y: thumbHeight - 20, width: 28, height: 28))
+                x: 0, y: thumbHeight - 20, width: 28, height: 28))
             icon.contentMode = .scaleAspectFit
             icon.layer.cornerRadius = 5
             icon.layer.masksToBounds = true
+            icon.layer.zPosition = 10 // icon in front of thumbnail
             icon.image = loadIcon(for: app)
             container.addSubview(icon)
 
