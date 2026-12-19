@@ -59,7 +59,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     static func layoutLog(_ msg: String) {
         guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
         let url = docs.appendingPathComponent("LCLayout.log")
-        let frames = MultitaskDockManager.shared.apps.map { a in "\(a.appUUID.prefix(6)):\(a.view.map{NSStringFromCGRect($0.frame)} ?? "-")h=\(a.view?.isHidden ?? true)" }.joined(separator: " ")
+        let frames = MultitaskDockManager.shared.apps.map { a in "\(a.appUUID.prefix(6)):\(a.view.map{NSCoder.string(for: $0.frame)} ?? "-")h=\(a.view?.isHidden ?? true)" }.joined(separator: " ")
         let line = "\(Date()) \(msg) [\(frames)]\n"
         if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(line.data(using:.utf8)!); try? h.close() }
         else { try? line.write(to: url, atomically: true, encoding: .utf8) }
