@@ -170,7 +170,6 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         stageAdjusted = false
         let visible = ordered.filter { !($0.view?.isHidden ?? true) }
         if !visible.isEmpty {
-            desktopFrames = [:]
             for app in visible {
                 if let view = app.view {
                     desktopFrames[app.appUUID] = view.frame
@@ -242,7 +241,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             let originSplit = frames.count == 2 && winH > 0 &&
                 frames.allSatisfy { $0.width > (keyWindow()?.bounds.width ?? 0) * 0.95 } &&
                 abs(frames.reduce(0) { $0 + $1.height } - winH) < 24
-            if (preserveDesktop || (restore && originSplit)) && !forceFullscreen && !stageAdjusted && !desktopFrames.isEmpty {
+            if (preserveDesktop || restore) && !forceFullscreen && !stageAdjusted && !desktopFrames.isEmpty {
                 // Back to the exact desktop layout (incl. split
                 // ratio); stage default never overwrote it.
                 vc.clearStageState()
