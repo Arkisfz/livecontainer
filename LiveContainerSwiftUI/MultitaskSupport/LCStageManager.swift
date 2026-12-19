@@ -263,6 +263,14 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
                     }
                 }
                 vc.exitStageRestore()
+                if forceFullscreen, let window = keyWindow() {
+                    selected.view?.transform = .identity
+                    selected.view?.alpha = 1
+                    selected.view?.isHidden = false
+                    selected.view?.frame = window.bounds
+                    vc.updateOriginalFrame()
+                    vc.applyScalePolicyForCurrentFrame()
+                }
                 // v97 Zoe: divider must not linger on home/app.
                 splitDivider?.removeFromSuperview(); splitDivider = nil
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
