@@ -69,6 +69,9 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         NotificationCenter.default.addObserver(
             self, selector: #selector(captureSplitOnBackground),
             name: UIApplication.didEnterBackgroundNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(captureSplitOnBackground),
+            name: UIApplication.willResignActiveNotification, object: nil)
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
             Unmanaged.passUnretained(self).toOpaque(),
@@ -698,10 +701,11 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         let aspect = window.bounds.width / max(1, window.bounds.height)
         let thumbWidth: CGFloat = 64 // v106 left-gap width (Zoe)
         let thumbHeight = thumbWidth / aspect // original window aspect, no stretch
-        var y = window.safeAreaInsets.top + 54
+        let totalH = CGFloat(max(1, ordered.count)) * (thumbHeight + 44) - 22
+        var y = max(window.safeAreaInsets.top + 54, (window.bounds.height - totalH) / 2) // Y centred in left blank (Zoe)
         for app in ordered {
             let container = UIView(frame: CGRect(
-                x: 4, y: y, width: thumbWidth, height: thumbHeight + 22))
+                x: 10, y: y, width: thumbWidth, height: thumbHeight + 22))
             let image = UIImageView(frame: CGRect(
                 x: 0, y: 0, width: thumbWidth, height: thumbHeight))
             image.contentMode = .scaleAspectFit
@@ -756,6 +760,10 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
             let tap = UITapGestureRecognizer(
                 target: self, action: #selector(thumbnailTapped(_:)))
             container.addGestureRecognizer(tap)
+            let lp = UILongPressGestureRecognizer(
+                target: self, action: #selector(thumbnailLongPressed(_:)))
+            lp.minimumPressDuration = 0.5
+            container.addGestureRecognizer(lp)
             container.isUserInteractionEnabled = true
             scroll.addSubview(container)
             thumbs.append((app, container, image))
@@ -795,6 +803,13 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         bringToCentre(thumb.app, in: window)
         rebuildThumbnails()
         requestFreshSnapshots()
+    }
+
+    @objc private func thumbnailLongPressed(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began, let container = gesture.view,
+              let thumb = thumbs.first(where: { $0.container === container }) else { return }
+        let b = UIButton(); b.accessibilityLabel = thumb.app.appUUID
+        closeTapped(b)
     }
 
     @objc private func closeTapped(_ button: UIButton) {
