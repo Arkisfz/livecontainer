@@ -995,7 +995,7 @@ import UIKit
     /// that one window — like Windows "Show Desktop". Both
     /// directions fire a medium haptic, and the 0.35 s lock gates
     /// the toggle so one swipe can never fire twice.
-    private func toggleDesktop() {
+    private func toggleDesktop() { LCStageManager.layoutLog("toggleDesktop minimized=\(allWindowsMinimized)")
         // MultitaskDockManager is iOS 16+ only; on iOS 15 there are
         // no multitask windows to toggle.
         guard #available(iOS 16.0, *) else { return }
@@ -1097,7 +1097,7 @@ import UIKit
     /// background of the iOS app switcher, everything minimises
     /// and the LiveContainer home shows. The frontmost app is
     /// remembered so the desktop-edge swipe restores it.
-    func showDesktopFromSwitcher(currentUUID: String?) {
+    func showDesktopFromSwitcher(currentUUID: String?) { LCStageManager.layoutLog("showDesktop")
         guard #available(iOS 16.0, *) else { return }
         let dock = MultitaskDockManager.shared
         guard !dock.apps.isEmpty else {

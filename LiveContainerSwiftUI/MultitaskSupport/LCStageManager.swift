@@ -56,6 +56,14 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     private static let snapshotDoneNotification =
         "com.kdt.livecontainer.switcher.snapshot.done"
 
+    static func layoutLog(_ msg: String) {
+        guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let url = docs.appendingPathComponent("LCLayout.log")
+        let frames = MultitaskDockManager.shared.apps.map { a in "\(a.appUUID.prefix(6)):\(a.view.map{NSStringFromCGRect($0.frame)} ?? "-")h=\(a.view?.isHidden ?? true)" }.joined(separator: " ")
+        let line = "\(Date()) \(msg) [\(frames)]\n"
+        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(line.data(using:.utf8)!); try? h.close() }
+        else { try? line.write(to: url, atomically: true, encoding: .utf8) }
+    }
     private override init() {
         super.init()
         NotificationCenter.default.addObserver(
@@ -151,7 +159,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     // MARK: - Enter / exit
 
     @discardableResult
-    func present(currentUUID: String?) -> Bool {
+    func present(currentUUID: String?) -> Bool { Self.layoutLog("present")
         guard !isActive else { return true }
         let dock = MultitaskDockManager.shared
         let ordered = orderedApps(currentUUID: currentUUID)
@@ -195,7 +203,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     /// how it was before stage; without, its frame is left as the
     /// caller (title-bar maximise/minimise/close, desktop toggle)
     /// is already handling it.
-    func exit(restore: Bool, preserveDesktop: Bool = false, forceFullscreen: Bool = false) {
+    func exit(restore: Bool, preserveDesktop: Bool = false, forceFullscreen: Bool = false) { Self.layoutLog("exit restore=\(restore) preserve=\(preserveDesktop) force=\(forceFullscreen) desktopFrames=\(desktopFrames)")
         guard isActive else { return }
         if forceFullscreen { clearSplitRecord() }
         isActive = false
@@ -282,7 +290,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
     // snapshot. Background captures every visible window frame
     // exactly as last left; foreground restores exactly that,
     // once. No split detection, no forcing, no ratio guessing.
-    @objc private func captureSplitOnBackground() {
+    @objc private func captureSplitOnBackground() { Self.layoutLog("capture active=\(isActive)")
         guard !isActive else { return }
         var dict: [String: [Double]] = [:]
         for app in MultitaskDockManager.shared.apps {
@@ -293,7 +301,7 @@ final class LCStageManager: NSObject, UIScrollViewDelegate {
         LCUtils.appGroupUserDefault.set(dict, forKey: "LCLayoutFrames")
     }
 
-    @objc private func reapplySplitOnForeground() {
+    @objc private func reapplySplitOnForeground() { Self.layoutLog("foreground")
         guard let dict = LCUtils.appGroupUserDefault.dictionary(forKey: "LCLayoutFrames") else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             guard let self, !self.isActive else { return }
