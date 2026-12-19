@@ -175,6 +175,7 @@ import UIKit
 
     /// UUID of the window the last switch landed on, persisted so the
     /// fallback order survives a relaunch.
+    private var lastTouchedUUID: String?
     private var lastSwitchedUUID: String? {
         get { UserDefaults.standard.string(forKey: Self.lastWindowUUIDKey) }
         set {
@@ -703,6 +704,14 @@ import UIKit
         guard funnelTouch == nil else { return }
         guard let window = touch.window ?? keyWindow else { return }
         let location = touch.location(in: window)
+        if #available(iOS 16.0, *) {
+            for view in MultitaskDockManager.shared.windowHostingView.subviews.reversed() where !view.isHidden && view.frame.contains(location) {
+                if let uuid = MultitaskDockManager.shared.apps.first(where: { $0.view === view })?.appUUID {
+                    lastTouchedUUID = uuid
+                    break
+                }
+            }
+        }
         let width = window.bounds.width
         let height = window.bounds.height
         let inEdgeZone = location.x <= Self.edgeZone || location.x >= width - Self.edgeZone
@@ -1196,7 +1205,7 @@ import UIKit
             if dock.isTaskbarOut {
                 dock.hideDockToSide()
             }
-            _ = LCStageManager.shared.present(currentUUID: currentWindowUUID())
+            _ = LCStageManager.shared.present(currentUUID: lastTouchedUUID ?? currentWindowUUID())
             return
         }
         if dockGestureStyle == "cards" {
@@ -1345,6 +1354,14 @@ import UIKit
             return false
         }
         let location = touch.location(in: window)
+        if #available(iOS 16.0, *) {
+            for view in MultitaskDockManager.shared.windowHostingView.subviews.reversed() where !view.isHidden && view.frame.contains(location) {
+                if let uuid = MultitaskDockManager.shared.apps.first(where: { $0.view === view })?.appUUID {
+                    lastTouchedUUID = uuid
+                    break
+                }
+            }
+        }
         let width = window.bounds.width
         // Only edge-zone touches are logged: a mid-screen tap being
         // rejected is normal and would flood the log.
